@@ -24,7 +24,7 @@ export const POST: APIRoute = async ({ request }) => {
 
       // 1. Check private Author Master Pass stored securely in Cloudflare Worker Secrets
       const masterSecret = (env as any)?.AUTHOR_MASTER_KEY;
-      if (masterSecret && cleanKey === String(masterSecret).trim()) {
+      if (masterSecret && cleanKey.toUpperCase() === String(masterSecret).trim().toUpperCase()) {
         return new Response(JSON.stringify({
           success: true,
           message: "Author Master Pass unlocked! Unlimited full-book exports & Cloud Sync active.",
