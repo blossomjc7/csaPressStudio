@@ -3,8 +3,8 @@ import type { BookGenre, BookSection } from "./types";
 
 /**
  * Browser-side .docx Word Manuscript Importer using open-source mammoth.js.
- * Preserves exact line breaks & stanzas for Poetry, splits Chapters for Novels,
- * and structures headings for Cookbooks.
+ * Preserves exact line breaks & stanzas for Poetry, splits Chapters/Poems/Stories cleanly
+ * so every main title starts on its own fresh page in Print & eBook exports.
  */
 export async function importDocxManuscript(file: File, genre: BookGenre): Promise<BookSection[]> {
   const arrayBuffer = await file.arrayBuffer();
@@ -23,15 +23,26 @@ export function splitRawTextIntoSections(rawText: string, genre: BookGenre, fall
   const now = Date.now();
 
   if (genre === "poetry") {
-    // Split on triple blank lines or markdown-style headings (# Title / POEM 1 / I. Title)
-    const blocks = text.split(/\n{3,}|(?=^(?:#{1,3}\s+|POEM\s+\d+|[IVXLCDM]+\.\s+))/im).map((b) => b.trim()).filter(Boolean);
+    // Split on triple blank lines OR clear poem/chapter headers (# Title, POEM 1, CHAPTER 1, I. Title, 1. Title, or ALL-CAPS short line)
+    const blocks = text
+      .split(/\n{3,}|(?=^(?:#{1,3}\s+|POEM\s+\d+|CHAPTER\s+[\w\d]+|PART\s+[\w\d]+|[IVXLCDM]+\.\s+|\d+\.\s+[A-Z]))/im)
+      .map((b) => b.trim())
+      .filter(Boolean);
+
     if (blocks.length === 0) {
       return [{ id: `sec_${now}_0`, title: fallbackTitle, body: text }];
     }
     return blocks.map((block, idx) => {
       const lines = block.split("\n");
       const first = lines[0].replace(/^#{1,3}\s+/, "").trim();
-      const looksLikeTitle = first.length > 0 && first.length <= 72 && lines.length >= 2 && (lines[1].trim() === "" || /^#{1,3}\s+|^(?:POEM|[IVXLCDM]+\.)/i.test(lines[0]));
+      const looksLikeTitle =
+        first.length > 0 &&
+        first.length <= 80 &&
+        lines.length >= 2 &&
+        (lines[1].trim() === "" ||
+          /^#{1,3}\s+|^(?:POEM|CHAPTER|PART|[IVXLCDM]+\.|\d+\.)/i.test(lines[0]) ||
+          first === first.toUpperCase());
+
       if (looksLikeTitle) {
         return {
           id: `sec_${now}_${idx}`,
@@ -84,9 +95,25 @@ export function splitRawTextIntoSections(rawText: string, genre: BookGenre, fall
     });
   }
 
-  // Novel / Non-Fiction: split on "Chapter ..." or markdown headings or triple blank lines
+  if (genre === "coloring-activity") {
+    const blocks = text.split(/\n{3,}|(?=^(?:#{1,3}\s+|PAGE\s+\d+|ACTIVITY\s+\d+))/im).map((b) => b.trim()).filter(Boolean);
+    return (blocks.length ? blocks : [text]).map((block, idx) => {
+      const lines = block.split("\n");
+      const title = lines[0]?.replace(/^#{1,3}\s+/, "").trim() || `Page ${idx + 1}`;
+      const body = lines.slice(1).join("\n").trim() || block;
+      return {
+        id: `sec_${now}_${idx}`,
+        title,
+        subtitle: "Coloring & Activity Sheet",
+        body,
+        activityPrompt: ""
+      };
+    });
+  }
+
+  // Novel / Devotional / Kids Storybook: split on Chapter / Part / Page / Story headings or triple blank lines
   const chapters = text
-    .split(/(?=^(?:#{1,2}\s+|CHAPTER\s+[\w\d]+|PART\s+[\w\d]+))/im)
+    .split(/\n{3,}|(?=^(?:#{1,2}\s+|CHAPTER\s+[\w\d]+|PART\s+[\w\d]+|STORY\s+[\w\d]+|PAGE\s+\d+))/im)
     .map((c) => c.trim())
     .filter(Boolean);
 

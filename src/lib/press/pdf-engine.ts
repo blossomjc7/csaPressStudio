@@ -9,10 +9,6 @@ import {
 
 const PT = 72; // 72 PDF points = 1 inch
 
-/**
- * Safely maps rich typographic Unicode characters into clean WinAnsi characters
- * supported natively by PDF Standard Fonts so compilation NEVER crashes on smart punctuation.
- */
 function safePdfText(input: string): string {
   return (input || "")
     .replace(/\u2018|\u2019/g, "'")
@@ -40,7 +36,6 @@ function wrapTextLine(text: string, font: PDFFont, size: number, maxWidth: numbe
       current = candidate;
     } else {
       if (current.trim()) lines.push(current);
-      // If a single word exceeds maxWidth, slice cleanly
       if (font.widthOfTextAtSize(word, size) > maxWidth) {
         let chunk = "";
         for (const ch of word) {
@@ -85,12 +80,16 @@ export async function compileInteriorPdf(
     ? project.sections.slice(0, 2)
     : project.sections;
 
-  // Estimate page count first to determine exact KDP / POD dynamic gutter
   const totalWords = sectionsToRender.reduce(
     (acc, s) => acc + (s.body || "").split(/\s+/).length + (s.ingredients || "").split(/\s+/).length + (s.steps || "").split(/\s+/).length,
     0
   );
-  const estPages = Math.max(24, Math.ceil(totalWords / (project.genre === "poetry" ? 90 : 240)) + 8);
+  const estPages = Math.max(
+    24,
+    project.genre === "coloring-activity"
+      ? sectionsToRender.length * (project.coloringOptions?.singleSidedBlankBacks ? 2 : 1) + 8
+      : Math.ceil(totalWords / (project.genre === "poetry" ? 90 : 240)) + 8
+  );
   const gutterIn = calculateGutterInches(estPages, binding);
   const outerIn = (binding === "hardcover" ? 0.65 : 0.55) + bleedIn;
   const topIn = (binding === "hardcover" ? 0.78 : 0.72) + bleedIn;
@@ -114,10 +113,10 @@ export async function compileInteriorPdf(
   const lightRule = rgb(0.84, 0.8, 0.7);
   const cardBg = rgb(0.97, 0.96, 0.94);
 
-  const pages: { page: PDFPage; isFrontMatter: boolean; suppressHeader: boolean; sectionTitle?: string }[] = [];
+  const pages: { page: PDFPage; isFrontMatter: boolean; suppressHeader: boolean; isBlankBack?: boolean; sectionTitle?: string }[] = [];
 
   const getMargins = (pageIndex1Based: number) => {
-    const isOdd = pageIndex1Based % 2 === 1; // Right-hand recto page
+    const isOdd = pageIndex1Based % 2 === 1;
     const left = (isOdd ? gutterIn : outerIn) * PT;
     const right = (isOdd ? outerIn : gutterIn) * PT;
     const top = topIn * PT;
@@ -133,9 +132,9 @@ export async function compileInteriorPdf(
     };
   };
 
-  const addPage = (isFrontMatter = false, suppressHeader = false, sectionTitle?: string) => {
+  const addPage = (isFrontMatter = false, suppressHeader = false, sectionTitle?: string, isBlankBack = false) => {
     const page = pdfDoc.addPage([pageWidthPt, pageHeightPt]);
-    pages.push({ page, isFrontMatter, suppressHeader, sectionTitle });
+    pages.push({ page, isFrontMatter, suppressHeader, isBlankBack, sectionTitle });
     return { page, pageNum: pages.length, m: getMargins(pages.length) };
   };
 
@@ -168,7 +167,6 @@ export async function compileInteriorPdf(
         ty -= 19;
       }
     }
-    // Decorative Gold Rule
     const cx = m.left + m.contentWidth / 2;
     page.drawLine({
       start: { x: cx - 36, y: ty - 10 },
@@ -196,7 +194,7 @@ export async function compileInteriorPdf(
       project.frontMatter.isbnHardcover ? `Hardcover ISBN: ${project.frontMatter.isbnHardcover}` : "",
       project.frontMatter.isbnEbook ? `eBook ISBN: ${project.frontMatter.isbnEbook}` : "",
       "",
-      "Typeset & formatted with CSA Press Studio."
+      "Typeset & formatted with CSA Press Studio (press.csaonlineshop.com)."
     ].filter((l, i, arr) => l !== "" || (i > 0 && arr[i - 1] !== ""));
 
     for (const rawLine of lines) {
@@ -222,26 +220,30 @@ export async function compileInteriorPdf(
     }
   }
 
-  // Reserve a Table of Contents page (filled after Pass 1 records exact page numbers!)
-  let tocPageInfo: { page: PDFPage; m: ReturnType<typeof getMargins> } | null = null;
-  if (project.frontMatter.includeToc) {
+  // Reserve enough Table of Contents pages (supports long 60+ poem/chapter books cleanly!)
+  const tocPagesReserved: { page: PDFPage; m: ReturnType<typeof getMargins> }[] = [];
+  const entriesPerTocPage = Math.max(18, Math.floor(((pageHeightPt - topIn * PT - bottomIn * PT) - 70) / 18));
+  const totalTocItemsExpected = sectionsToRender.length + (project.backMatter.aboutAuthor.trim() && !sampleOnly ? 1 : 0);
+  const tocPagesNeeded = project.frontMatter.includeToc
+    ? Math.max(1, Math.ceil(totalTocItemsExpected / entriesPerTocPage))
+    : 0;
+
+  for (let i = 0; i < tocPagesNeeded; i++) {
     const t = addPage(true, true);
-    tocPageInfo = { page: t.page, m: t.m };
+    tocPagesReserved.push({ page: t.page, m: t.m });
   }
 
   const tocEntries: { title: string; page: number }[] = [];
-  const bodySize = Math.max(9.5, Math.min(14, project.fontSizePt || 11));
+  const bodySize = Math.max(9.5, Math.min(18, project.fontSizePt || 11));
   const leading = bodySize * (project.lineHeight || 1.42);
 
-  // --- BODY CONTENT BY GENRE ---
   let activePageObj: { page: PDFPage; pageNum: number; m: ReturnType<typeof getMargins> } | null = null;
   let cursorY = 0;
 
   const ensureBodyPage = (forceNew = false, suppressHeader = false, sectionTitle = "", forceRecto = false) => {
     if (!activePageObj || forceNew) {
       if (forceRecto && pages.length % 2 === 1) {
-        // Add blank verso so chapter begins cleanly on right-hand odd page
-        addPage(false, true);
+        addPage(false, true, undefined, true);
       }
       activePageObj = addPage(false, suppressHeader, sectionTitle);
       cursorY = activePageObj.m.contentTop - (suppressHeader ? 0 : 18);
@@ -249,34 +251,37 @@ export async function compileInteriorPdf(
     return activePageObj;
   };
 
+  // --- BODY CONTENT: EVERY CHAPTER / POEM / RECIPE / STORY / ACTIVITY ALWAYS STARTS ON A FRESH NEW PAGE ---
   for (let sIdx = 0; sIdx < sectionsToRender.length; sIdx++) {
     const sec = sectionsToRender[sIdx];
-    const startFresh =
-      sIdx === 0 ||
-      project.genre === "novel" ||
-      project.genre === "cookbook" ||
-      (project.genre === "poetry" && project.poetryOptions.onePoemPerPage);
+    const forceRecto =
+      (project.genre === "novel" && project.novelOptions.startChaptersOnRecto) ||
+      (project.genre === "coloring-activity" && Boolean(project.coloringOptions?.singleSidedBlankBacks));
 
-    const forceRecto = project.genre === "novel" && project.novelOptions.startChaptersOnRecto;
-    const pObj = ensureBodyPage(startFresh, startFresh, sec.title, forceRecto);
-
-    if (!startFresh && cursorY - 120 < pObj.m.contentBottom) {
-      ensureBodyPage(true, true, sec.title);
-    }
+    // ALWAYS start every main chapter/poem/story/recipe/activity title on a fresh new page!
+    ensureBodyPage(true, true, sec.title, forceRecto);
 
     const curr = activePageObj!;
     const sectionStartPage = curr.pageNum;
     tocEntries.push({ title: sec.title, page: sectionStartPage });
 
     // Top chapter/poem sink on fresh page
-    if (startFresh) {
-      cursorY = curr.m.contentTop - (project.genre === "cookbook" ? 10 : 54);
-    } else {
-      cursorY -= 26;
+    cursorY = curr.m.contentTop - (project.genre === "cookbook" || project.genre === "coloring-activity" ? 10 : project.genre === "kids-storybook" ? 18 : 50);
+
+    // Optional Coloring Page Outer Frame
+    if (project.genre === "coloring-activity" && project.coloringOptions?.showPageBorder) {
+      curr.page.drawRectangle({
+        x: curr.m.left - 6,
+        y: curr.m.contentBottom - 4,
+        width: curr.m.contentWidth + 12,
+        height: curr.m.contentTop - curr.m.contentBottom + 10,
+        borderColor: ink,
+        borderWidth: 1.5
+      });
     }
 
-    // Section Title + Subtitle + Epigraph
-    const titleSize = project.genre === "cookbook" ? 18 : 17;
+    // Section Main Title
+    const titleSize = project.genre === "cookbook" || project.genre === "kids-storybook" ? 18 : 17;
     const titleWrapped = wrapTextLine(sec.title, fontBold, titleSize, curr.m.contentWidth);
     for (const tl of titleWrapped) {
       if (project.genre === "cookbook") {
@@ -299,7 +304,6 @@ export async function compileInteriorPdf(
       }
     }
 
-    // Subtle divider line
     if (project.genre === "cookbook") {
       curr.page.drawLine({
         start: { x: curr.m.left, y: cursorY + 4 },
@@ -308,7 +312,7 @@ export async function compileInteriorPdf(
         color: gold
       });
       cursorY -= 12;
-    } else {
+    } else if (project.genre !== "coloring-activity") {
       const cx = curr.m.left + curr.m.contentWidth / 2;
       curr.page.drawLine({
         start: { x: cx - 24, y: cursorY + 2 },
@@ -317,6 +321,8 @@ export async function compileInteriorPdf(
         color: gold
       });
       cursorY -= 18;
+    } else {
+      cursorY -= 8;
     }
 
     if (sec.epigraph?.trim()) {
@@ -329,7 +335,7 @@ export async function compileInteriorPdf(
     }
 
     // =========================================================
-    // 1. POETRY STANZA-KEEP ENGINE (HERO FEATURE)
+    // 1. POETRY STANZA-KEEP ENGINE
     // =========================================================
     if (project.genre === "poetry") {
       const stanzas = (sec.body || "")
@@ -338,7 +344,6 @@ export async function compileInteriorPdf(
         .map((st) => st.split("\n"))
         .filter((lines) => lines.some((l) => l.trim().length > 0));
 
-      // Optical Centering: find the widest verse line across the entire poem
       let maxPoemLineW = 0;
       for (const st of stanzas) {
         for (const rawLine of st) {
@@ -350,7 +355,6 @@ export async function compileInteriorPdf(
       const stanzaGapPt = leading * (project.poetryOptions.stanzaGapLines || 1.45);
 
       for (const stanzaLines of stanzas) {
-        // Pre-measure every wrapped line of the stanza BEFORE drawing
         const renderedLines: { text: string; isWrappedContinuation: boolean }[] = [];
         for (const rawLine of stanzaLines) {
           const wrapped = wrapTextLine(rawLine, fontRegular, bodySize, curr.m.contentWidth - 16);
@@ -359,7 +363,6 @@ export async function compileInteriorPdf(
         const stanzaHeightPt = renderedLines.length * leading;
         const availableFullHeight = curr.m.contentTop - curr.m.contentBottom - 24;
 
-        // TRUE STANZA-KEEP RULE: if stanza won't fit completely on current page, move ENTIRE stanza to next page!
         if (
           project.poetryOptions.keepStanzasTogether &&
           cursorY - stanzaHeightPt < activePageObj!.m.contentBottom &&
@@ -394,18 +397,157 @@ export async function compileInteriorPdf(
           cursorY -= leading;
         }
 
-        // Crisp pause between stanzas
         cursorY -= stanzaGapPt * 0.72;
       }
     }
 
     // =========================================================
-    // 2. COOKBOOK RECIPE LAYOUT ENGINE
+    // 2. KIDS STORYBOOK LAYOUT ENGINE
+    // =========================================================
+    else if (project.genre === "kids-storybook") {
+      const pm = activePageObj!.m;
+      const storySize = Math.max(12.5, bodySize);
+      const storyLeading = storySize * 1.5;
+
+      // Optional uploaded storybook illustration (generous top illustration frame)
+      if (sec.imageDataUrl && sec.imageDataUrl.startsWith("data:image/")) {
+        try {
+          const base64 = sec.imageDataUrl.split(",")[1];
+          const bin = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+          const img = sec.imageDataUrl.includes("image/png")
+            ? await pdfDoc.embedPng(bin)
+            : await pdfDoc.embedJpg(bin);
+          const maxImgW = pm.contentWidth;
+          const maxImgH = (pm.contentTop - pm.contentBottom) * 0.52;
+          const scale = Math.min(maxImgW / img.width, maxImgH / img.height);
+          const drawW = img.width * scale;
+          const drawH = img.height * scale;
+          activePageObj!.page.drawImage(img, {
+            x: pm.left + (pm.contentWidth - drawW) / 2,
+            y: cursorY - drawH,
+            width: drawW,
+            height: drawH
+          });
+          cursorY -= drawH + 22;
+        } catch {}
+      }
+
+      const paragraphs = (sec.body || "")
+        .replace(/\r\n/g, "\n")
+        .split(/\n\s*\n/)
+        .map((p) => p.replace(/\n+/g, " ").trim())
+        .filter(Boolean);
+
+      for (const para of paragraphs) {
+        const lines = wrapTextLine(para, fontRegular, storySize, pm.contentWidth);
+        for (const line of lines) {
+          if (cursorY - storyLeading < activePageObj!.m.contentBottom) {
+            ensureBodyPage(true, false, sec.title);
+          }
+          activePageObj!.page.drawText(line, {
+            x: activePageObj!.m.left,
+            y: cursorY,
+            size: storySize,
+            font: fontRegular,
+            color: ink
+          });
+          cursorY -= storyLeading;
+        }
+        cursorY -= storyLeading * 0.55;
+      }
+    }
+
+    // =========================================================
+    // 3. COLORING & ACTIVITY BOOK ENGINE (SINGLE-SIDED BLEED PROTECTION)
+    // =========================================================
+    else if (project.genre === "coloring-activity") {
+      const pm = activePageObj!.m;
+
+      if (sec.body?.trim()) {
+        const capLines = wrapTextLine(sec.body, fontItalic, 11.5, pm.contentWidth - 12);
+        for (const cl of capLines) {
+          drawCentered(activePageObj!.page, cl, cursorY, fontItalic, 11.5, muted, pm);
+          cursorY -= 16;
+        }
+        cursorY -= 8;
+      }
+
+      // Reserve bottom space if there's an activity prompt
+      const promptReserve = sec.activityPrompt?.trim() ? 95 : 18;
+      const artAvailH = Math.max(120, cursorY - pm.contentBottom - promptReserve);
+
+      if (sec.imageDataUrl && sec.imageDataUrl.startsWith("data:image/")) {
+        try {
+          const base64 = sec.imageDataUrl.split(",")[1];
+          const bin = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+          const img = sec.imageDataUrl.includes("image/png")
+            ? await pdfDoc.embedPng(bin)
+            : await pdfDoc.embedJpg(bin);
+          const scale = Math.min((pm.contentWidth - 16) / img.width, artAvailH / img.height);
+          const drawW = img.width * scale;
+          const drawH = img.height * scale;
+          activePageObj!.page.drawImage(img, {
+            x: pm.left + (pm.contentWidth - drawW) / 2,
+            y: cursorY - drawH,
+            width: drawW,
+            height: drawH
+          });
+          cursorY -= drawH + 14;
+        } catch {}
+      } else {
+        // Clean printable drawing canvas box when no line art uploaded yet
+        activePageObj!.page.drawRectangle({
+          x: pm.left + 8,
+          y: cursorY - artAvailH,
+          width: pm.contentWidth - 16,
+          height: artAvailH,
+          borderColor: lightRule,
+          borderWidth: 1
+        });
+        drawCentered(
+          activePageObj!.page,
+          "Drawing & Coloring Artwork Space",
+          cursorY - artAvailH / 2,
+          fontItalic,
+          12,
+          muted,
+          pm
+        );
+        cursorY -= artAvailH + 14;
+      }
+
+      if (sec.activityPrompt?.trim()) {
+        const promptLines = wrapTextLine(sec.activityPrompt, fontBold, 11, pm.contentWidth - 16);
+        for (const pl of promptLines) {
+          activePageObj!.page.drawText(pl, { x: pm.left + 8, y: cursorY, size: 11, font: fontBold, color: ink });
+          cursorY -= 16;
+        }
+        // 2 neat kid writing lines below prompt
+        for (let ln = 0; ln < 2; ln++) {
+          cursorY -= 16;
+          if (cursorY > pm.contentBottom + 8) {
+            activePageObj!.page.drawLine({
+              start: { x: pm.left + 8, y: cursorY },
+              end: { x: pm.left + pm.contentWidth - 8, y: cursorY },
+              thickness: 0.7,
+              color: muted
+            });
+          }
+        }
+      }
+
+      // Single-Sided Bleed-Protection Back Page (prevents markers bleeding onto next page!)
+      if (project.coloringOptions?.singleSidedBlankBacks) {
+        addPage(false, true, undefined, true);
+      }
+    }
+
+    // =========================================================
+    // 4. COOKBOOK RECIPE LAYOUT ENGINE
     // =========================================================
     else if (project.genre === "cookbook") {
       const pm = activePageObj!.m;
 
-      // Meta Bar: Prep | Cook | Servings
       const metaParts = [
         sec.prepTime ? `PREP: ${sec.prepTime}` : "",
         sec.cookTime ? `COOK: ${sec.cookTime}` : "",
@@ -433,7 +575,6 @@ export async function compileInteriorPdf(
         cursorY -= 28;
       }
 
-      // Optional uploaded dish photo
       if (sec.imageDataUrl && sec.imageDataUrl.startsWith("data:image/")) {
         try {
           const base64 = sec.imageDataUrl.split(",")[1];
@@ -453,12 +594,9 @@ export async function compileInteriorPdf(
             height: drawH
           });
           cursorY -= drawH + 14;
-        } catch {
-          // skip unreadable image cleanly
-        }
+        } catch {}
       }
 
-      // Recipe Introduction
       if (sec.body?.trim()) {
         const introLines = wrapTextLine(sec.body, fontItalic, bodySize, pm.contentWidth);
         for (const il of introLines) {
@@ -468,7 +606,6 @@ export async function compileInteriorPdf(
         cursorY -= 10;
       }
 
-      // Two-Column Recipe Layout: Left 36% Ingredients, Right 60% Method Steps
       const colGap = 18;
       const leftColW = pm.contentWidth * 0.36;
       const rightColW = pm.contentWidth - leftColW - colGap;
@@ -478,14 +615,7 @@ export async function compileInteriorPdf(
       let leftY = startColsY;
       let rightY = startColsY;
 
-      // Ingredients Column
-      activePageObj!.page.drawText("INGREDIENTS", {
-        x: pm.left,
-        y: leftY,
-        size: 9.5,
-        font: fontSansBold,
-        color: gold
-      });
+      activePageObj!.page.drawText("INGREDIENTS", { x: pm.left, y: leftY, size: 9.5, font: fontSansBold, color: gold });
       leftY -= 15;
       const ingItems = (sec.ingredients || "").split("\n").map((l) => l.trim()).filter(Boolean);
       for (const ing of ingItems) {
@@ -498,14 +628,7 @@ export async function compileInteriorPdf(
         leftY -= 3;
       }
 
-      // Instructions Column
-      activePageObj!.page.drawText("INSTRUCTIONS", {
-        x: rightColX,
-        y: rightY,
-        size: 9.5,
-        font: fontSansBold,
-        color: gold
-      });
+      activePageObj!.page.drawText("INSTRUCTIONS", { x: rightColX, y: rightY, size: 9.5, font: fontSansBold, color: gold });
       rightY -= 15;
       const stepItems = (sec.steps || "").split("\n").map((l) => l.trim()).filter(Boolean);
       for (let i = 0; i < stepItems.length; i++) {
@@ -530,7 +653,6 @@ export async function compileInteriorPdf(
 
       cursorY = Math.min(leftY, rightY) - 10;
 
-      // Chef's Note Callout
       if (sec.chefNotes?.trim()) {
         const noteLines = wrapTextLine(`Chef's Note: ${sec.chefNotes}`, fontItalic, bodySize - 0.8, pm.contentWidth - 18);
         const boxH = noteLines.length * (leading * 0.92) + 14;
@@ -557,7 +679,7 @@ export async function compileInteriorPdf(
     }
 
     // =========================================================
-    // 3. NOVEL & DEVOTIONAL PROSE TYPESETTING ENGINE
+    // 5. NOVEL & DEVOTIONAL PROSE TYPESETTING ENGINE
     // =========================================================
     else {
       const paragraphs = (sec.body || "")
@@ -572,7 +694,6 @@ export async function compileInteriorPdf(
       for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
         const para = paragraphs[pIdx];
 
-        // Scene break detector (*** or ---)
         if (/^(\*\s*\*\s*\*|---|###)$/.test(para)) {
           cursorY -= leading * 0.6;
           if (cursorY - leading * 2 < activePageObj!.m.contentBottom) {
@@ -606,7 +727,6 @@ export async function compileInteriorPdf(
             color: gold
           });
 
-          // Wrap first 2 lines around drop cap, remainder full width
           const words = safePdfText(restText).split(/\s+/);
           let lineIdx = 0;
           let current = "";
@@ -634,7 +754,6 @@ export async function compileInteriorPdf(
           }
           cursorY -= 2;
         } else {
-          // Standard indented prose paragraph with widow/orphan awareness
           const words = safePdfText(para).split(/\s+/);
           const paraLines: { text: string; indent: number }[] = [];
           let current = "";
@@ -672,53 +791,103 @@ export async function compileInteriorPdf(
     }
   }
 
-  // --- BACK MATTER: ABOUT THE AUTHOR ---
+  // --- BACK MATTER: ABOUT THE AUTHOR (Preserves clean website directory lines!) ---
   if (project.backMatter.aboutAuthor.trim() && !sampleOnly) {
-    const { page, m } = addPage(false, true);
-    let ay = m.contentTop - 46;
-    drawCentered(page, "About the Author", ay, fontBold, 16, ink, m);
-    ay -= 28;
-    const bioLines = wrapTextLine(project.backMatter.aboutAuthor, fontRegular, bodySize, m.contentWidth);
-    for (const bl of bioLines) {
-      page.drawText(bl, { x: m.left, y: ay, size: bodySize, font: fontRegular, color: ink });
-      ay -= leading;
+    const aboutObj = addPage(false, true, "About the Author");
+    tocEntries.push({ title: "About the Author", page: aboutObj.pageNum });
+    const { page, m } = aboutObj;
+    let ay = m.contentTop - 42;
+    drawCentered(page, "About the Author", ay, fontBold, 17, ink, m);
+    const cx = m.left + m.contentWidth / 2;
+    page.drawLine({ start: { x: cx - 24, y: ay - 10 }, end: { x: cx + 24, y: ay - 10 }, thickness: 0.9, color: gold });
+    ay -= 30;
+
+    const bioRawLines = project.backMatter.aboutAuthor.replace(/\r\n/g, "\n").split("\n");
+    const bioSize = Math.min(11, bodySize);
+    const bioLead = bioSize * 1.42;
+
+    for (const rawLine of bioRawLines) {
+      if (!rawLine.trim()) {
+        ay -= 8;
+        continue;
+      }
+      const isUrlLine = rawLine.includes("http://") || rawLine.includes("https://");
+      const wrapped = wrapTextLine(rawLine, isUrlLine ? fontSans : fontRegular, isUrlLine ? 9.5 : bioSize, m.contentWidth);
+      for (const wl of wrapped) {
+        if (ay < m.contentBottom + 16) break;
+        page.drawText(wl, {
+          x: m.left,
+          y: ay,
+          size: isUrlLine ? 9.5 : bioSize,
+          font: isUrlLine ? fontSans : fontRegular,
+          color: isUrlLine ? gold : ink
+        });
+        ay -= isUrlLine ? 14 : bioLead;
+      }
     }
-    if (project.backMatter.alsoBy.trim()) {
-      ay -= 22;
+
+    if (project.backMatter.alsoBy.trim() && ay > m.contentBottom + 48) {
+      ay -= 18;
       drawCentered(page, "Also by " + project.author, ay, fontItalic, 12, gold, m);
       ay -= 18;
-      const alsoLines = wrapTextLine(project.backMatter.alsoBy, fontRegular, bodySize - 0.5, m.contentWidth * 0.85);
+      const alsoLines = wrapTextLine(project.backMatter.alsoBy, fontRegular, 10, m.contentWidth * 0.88);
       for (const al of alsoLines) {
-        drawCentered(page, al, ay, fontRegular, bodySize - 0.5, muted, m);
-        ay -= leading;
+        if (ay < m.contentBottom + 14) break;
+        drawCentered(page, al, ay, fontRegular, 10, muted, m);
+        ay -= 14;
       }
     }
   }
 
-  // --- PASS 2: FILL TABLE OF CONTENTS WITH REAL FINAL PAGE NUMBERS ---
-  if (tocPageInfo) {
-    const { page, m } = tocPageInfo;
-    let ty = m.contentTop - 36;
-    drawCentered(page, "Contents", ty, fontBold, 18, ink, m);
-    ty -= 28;
-    for (const entry of tocEntries) {
-      if (ty < m.contentBottom + 16) break;
-      const label = safePdfText(entry.title);
-      const pgStr = String(entry.page);
-      const pgW = fontRegular.widthOfTextAtSize(pgStr, 10.5);
-      page.drawText(label, { x: m.left, y: ty, size: 10.5, font: fontRegular, color: ink });
-      page.drawText(pgStr, { x: m.left + m.contentWidth - pgW, y: ty, size: 10.5, font: fontBold, color: gold });
-      ty -= 18;
+  // --- PASS 2: FILL MULTI-PAGE TABLE OF CONTENTS WITH DOTTED LEADERS & REAL PAGE NUMBERS ---
+  if (tocPagesReserved.length > 0) {
+    let entryCursor = 0;
+    for (let tPageIdx = 0; tPageIdx < tocPagesReserved.length; tPageIdx++) {
+      const { page, m } = tocPagesReserved[tPageIdx];
+      let ty = m.contentTop - 34;
+      drawCentered(page, tPageIdx === 0 ? "Table of Contents" : "Table of Contents (continued)", ty, fontBold, 17, ink, m);
+      const cx = m.left + m.contentWidth / 2;
+      page.drawLine({ start: { x: cx - 28, y: ty - 10 }, end: { x: cx + 28, y: ty - 10 }, thickness: 0.9, color: gold });
+      ty -= 30;
+
+      while (entryCursor < tocEntries.length && ty >= m.contentBottom + 16) {
+        const entry = tocEntries[entryCursor++];
+        const label = safePdfText(entry.title);
+        const pgStr = String(entry.page);
+        const pgW = fontBold.widthOfTextAtSize(pgStr, 10.5);
+        const maxLabelW = m.contentWidth - pgW - 24;
+        let clipped = label;
+        while (clipped.length > 4 && fontRegular.widthOfTextAtSize(clipped, 10.5) > maxLabelW) {
+          clipped = clipped.slice(0, -4) + "...";
+        }
+        const labelW = fontRegular.widthOfTextAtSize(clipped, 10.5);
+
+        page.drawText(clipped, { x: m.left, y: ty, size: 10.5, font: fontRegular, color: ink });
+        // Subtle dotted leader line between title and page number
+        const dotStart = m.left + labelW + 6;
+        const dotEnd = m.left + m.contentWidth - pgW - 6;
+        if (dotEnd > dotStart + 10) {
+          page.drawLine({
+            start: { x: dotStart, y: ty + 2 },
+            end: { x: dotEnd, y: ty + 2 },
+            thickness: 0.5,
+            dashArray: [1.5, 3],
+            color: lightRule
+          });
+        }
+        page.drawText(pgStr, { x: m.left + m.contentWidth - pgW, y: ty, size: 10.5, font: fontBold, color: gold });
+        ty -= 18;
+      }
     }
   }
 
-  // --- PASS 3: RUNNING HEADERS, PAGE NUMBERS & OPTIONAL SAMPLE WATERMARK ---
+  // --- PASS 3: RUNNING HEADERS, PAGE NUMBERS & SAMPLE WATERMARK ---
   pages.forEach((pInfo, idx) => {
     const pageNum = idx + 1;
     const m = getMargins(pageNum);
     const isOdd = pageNum % 2 === 1;
 
-    if (!pInfo.isFrontMatter) {
+    if (!pInfo.isFrontMatter && !pInfo.isBlankBack) {
       if (project.runningHeaders && !pInfo.suppressHeader) {
         const headerText = safePdfText(isOdd ? project.title : project.author).toUpperCase();
         drawCentered(pInfo.page, headerText, pageHeightPt - m.top + 14, fontSans, 7.5, muted, m);
@@ -728,7 +897,7 @@ export async function compileInteriorPdf(
       }
     }
 
-    if (sampleOnly) {
+    if (sampleOnly && !pInfo.isBlankBack) {
       pInfo.page.drawText("CSA PRESS STUDIO - SAMPLE PREVIEW", {
         x: pageWidthPt * 0.14,
         y: pageHeightPt * 0.36,

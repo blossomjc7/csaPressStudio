@@ -10,9 +10,28 @@ function escXml(s: string): string {
     .replace(/'/g, "&apos;");
 }
 
-function buildSectionHtml(sec: BookSection, project: BookProject): string {
+function linkifyAuthorBioHtml(raw: string): string {
+  return (raw || "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => {
+      if (!line.trim()) return `<p style="height:0.6em;margin:0;">&#160;</p>`;
+      const escaped = escXml(line);
+      const linked = escaped.replace(
+        /(https?:\/\/[^\s<|]+)/g,
+        '<a href="$1" class="author-link">$1</a>'
+      );
+      return `<p class="author-line">${linked}</p>`;
+    })
+    .join("\n");
+}
+
+function buildSectionHtml(sec: BookSection, project: BookProject, embeddedImgHref?: string): string {
   const subtitleHtml = sec.subtitle?.trim() ? `<p class="subtitle">${escXml(sec.subtitle)}</p>` : "";
   const epigraphHtml = sec.epigraph?.trim() ? `<blockquote class="epigraph">${escXml(sec.epigraph)}</blockquote>` : "";
+  const imgHtml = embeddedImgHref
+    ? `<div class="section-art"><img src="${embeddedImgHref}" alt="${escXml(sec.title)}" /></div>`
+    : "";
 
   if (project.genre === "poetry") {
     const stanzas = (sec.body || "")
@@ -32,7 +51,6 @@ function buildSectionHtml(sec: BookSection, project: BookProject): string {
       .map((lines) => {
         const linesHtml = lines
           .map((line) => {
-            // Preserve intentional leading spaces as non-breaking spaces
             const lead = line.match(/^(\s+)/)?.[1] || "";
             const nbsp = lead.replace(/ /g, "&#160;").replace(/\t/g, "&#160;&#160;&#160;&#160;");
             return `<p class="verse-line">${nbsp}${escXml(line.trimStart()) || "&#160;"}</p>`;
@@ -43,7 +61,7 @@ function buildSectionHtml(sec: BookSection, project: BookProject): string {
       .join("\n");
 
     return `
-      <section class="poem ${alignClass}">
+      <section class="chapter-page poem ${alignClass}">
         <h1 class="chapter-title">${escXml(sec.title)}</h1>
         ${subtitleHtml}
         <hr class="ornament" />
@@ -51,6 +69,38 @@ function buildSectionHtml(sec: BookSection, project: BookProject): string {
         <div class="poem-body">
           ${stanzasHtml}
         </div>
+      </section>
+    `;
+  }
+
+  if (project.genre === "kids-storybook") {
+    const paras = (sec.body || "")
+      .replace(/\r\n/g, "\n")
+      .split(/\n\s*\n/)
+      .map((p) => p.replace(/\n+/g, " ").trim())
+      .filter(Boolean)
+      .map((p) => `<p class="kids-para">${escXml(p)}</p>`)
+      .join("\n");
+
+    return `
+      <section class="chapter-page kids-story">
+        <h1 class="chapter-title">${escXml(sec.title)}</h1>
+        ${subtitleHtml}
+        <hr class="ornament" />
+        ${imgHtml}
+        ${paras}
+      </section>
+    `;
+  }
+
+  if (project.genre === "coloring-activity") {
+    return `
+      <section class="chapter-page activity-sheet">
+        <h1 class="chapter-title">${escXml(sec.title)}</h1>
+        ${subtitleHtml}
+        ${sec.body?.trim() ? `<p class="activity-caption">${escXml(sec.body)}</p>` : ""}
+        ${imgHtml}
+        ${sec.activityPrompt?.trim() ? `<div class="chef-note"><strong>Activity Prompt:</strong> ${escXml(sec.activityPrompt)}</div>` : ""}
       </section>
     `;
   }
@@ -77,10 +127,11 @@ function buildSectionHtml(sec: BookSection, project: BookProject): string {
       .join("\n");
 
     return `
-      <section class="recipe">
+      <section class="chapter-page recipe">
         <h1 class="chapter-title">${escXml(sec.title)}</h1>
         ${subtitleHtml}
         ${meta ? `<p class="recipe-meta">${meta}</p>` : ""}
+        ${imgHtml}
         ${sec.body?.trim() ? `<p class="recipe-intro">${escXml(sec.body)}</p>` : ""}
         <h2 class="recipe-subhead">Ingredients</h2>
         <ul class="ingredients-list">${ingList}</ul>
@@ -112,7 +163,7 @@ function buildSectionHtml(sec: BookSection, project: BookProject): string {
     .join("\n");
 
   return `
-    <section class="chapter">
+    <section class="chapter-page chapter">
       <h1 class="chapter-title">${escXml(sec.title)}</h1>
       ${subtitleHtml}
       <hr class="ornament" />
@@ -138,9 +189,12 @@ ${body}
 }
 
 /**
- * Builds a 100% spec-compliant EPUB 3.0 + EPUB 2 NCX archive in the browser
- * with uncompressed mimetype first, embedded Cover JPG, clickable Navigation TOC,
- * and Poetry Stanza-Keep + Hanging-Indent CSS.
+ * Builds a 100% spec-compliant EPUB 3.0 + EPUB 2 NCX archive:
+ * - Uncompressed mimetype first
+ * - Visible clickable Table of Contents page INCLUDED right in the reading spine
+ * - Every chapter/poem/story/recipe/activity starts cleanly on its own new page
+ * - Embedded Cover JPG + any uploaded Storybook/Recipe/Coloring images
+ * - Clickable author website links on About the Author page
  */
 export async function compileEpub3(
   project: BookProject,
@@ -149,10 +203,8 @@ export async function compileEpub3(
 ): Promise<Uint8Array> {
   const zip = new JSZip();
 
-  // 1. mimetype MUST be the first entry and stored UNCOMPRESSED (EPUB 3 / KDP / Apple Books requirement)
   zip.file("mimetype", "application/epub+zip", { compression: "STORE" });
 
-  // 2. META-INF/container.xml
   zip.file(
     "META-INF/container.xml",
     `<?xml version="1.0" encoding="UTF-8"?>
@@ -163,11 +215,9 @@ export async function compileEpub3(
 </container>`
   );
 
-  // 3. Embedded Cover Image
   const coverBase64 = coverJpgDataUrl.split(",")[1];
   zip.file("OEBPS/cover.jpg", coverBase64, { base64: true });
 
-  // 4. Stylesheet with TRUE POETRY STANZA-KEEP + HANGING INDENTS
   const css = `
 body {
   font-family: Georgia, "Times New Roman", serif;
@@ -175,12 +225,17 @@ body {
   margin: 1.2em;
   color: #1A1F2C;
 }
+section.chapter-page {
+  page-break-before: always;
+  break-before: page;
+}
 h1.chapter-title {
   font-size: 1.65em;
   text-align: center;
-  margin-top: 1.8em;
+  margin-top: 1.5em;
   margin-bottom: 0.35em;
   page-break-after: avoid;
+  break-after: avoid;
 }
 p.subtitle {
   text-align: center;
@@ -201,19 +256,23 @@ blockquote.epigraph {
   color: #4A5568;
   margin: 0 1.5em 1.5em 1.5em;
 }
-/* POETRY STANZA-KEEP & HANGING INDENT PROTECTION */
-.poem-body {
-  margin-top: 1.2em;
+.section-art {
+  text-align: center;
+  margin: 1em 0 1.4em 0;
 }
+.section-art img {
+  max-width: 100%;
+  max-height: 60vh;
+}
+/* POETRY STANZA-KEEP & HANGING INDENT */
+.poem-body { margin-top: 1.2em; }
 .poetry-optical .poem-body {
   display: table;
   margin-left: auto;
   margin-right: auto;
   text-align: left;
 }
-.poetry-center .poem-body {
-  text-align: center;
-}
+.poetry-center .poem-body { text-align: center; }
 div.stanza {
   break-inside: avoid;
   page-break-inside: avoid;
@@ -226,19 +285,10 @@ p.verse-line {
   text-indent: -1.4em;
   line-height: 1.4;
 }
-.poetry-center p.verse-line {
-  padding-left: 0;
-  text-indent: 0;
-}
+.poetry-center p.verse-line { padding-left: 0; text-indent: 0; }
 /* NOVEL PROSE */
-p.first-para {
-  text-indent: 0;
-  margin: 0 0 0.35em 0;
-}
-p.body-para {
-  text-indent: 1.5em;
-  margin: 0 0 0.35em 0;
-}
+p.first-para { text-indent: 0; margin: 0 0 0.35em 0; }
+p.body-para { text-indent: 1.5em; margin: 0 0 0.35em 0; }
 p.drop-cap::first-letter {
   font-size: 2.8em;
   float: left;
@@ -253,6 +303,18 @@ p.scene-break {
   margin: 1.4em 0;
   letter-spacing: 0.25em;
 }
+/* KIDS STORYBOOK & ACTIVITY */
+p.kids-para {
+  font-size: 1.18em;
+  line-height: 1.65;
+  margin: 0 0 0.9em 0;
+}
+p.activity-caption {
+  text-align: center;
+  font-style: italic;
+  color: #4A5568;
+  margin-bottom: 1em;
+}
 /* COOKBOOK */
 p.recipe-meta {
   text-align: center;
@@ -262,11 +324,7 @@ p.recipe-meta {
   font-size: 0.9em;
   margin-bottom: 1em;
 }
-p.recipe-intro {
-  font-style: italic;
-  color: #3D4554;
-  margin-bottom: 1.2em;
-}
+p.recipe-intro { font-style: italic; color: #3D4554; margin-bottom: 1.2em; }
 h2.recipe-subhead {
   font-size: 1.05em;
   text-transform: uppercase;
@@ -276,10 +334,7 @@ h2.recipe-subhead {
   padding-bottom: 0.25em;
   margin-top: 1.2em;
 }
-ul.ingredients-list, ol.steps-list {
-  margin: 0.6em 0 1em 1.2em;
-  line-height: 1.55;
-}
+ul.ingredients-list, ol.steps-list { margin: 0.6em 0 1em 1.2em; line-height: 1.55; }
 div.chef-note {
   background: #FAF8F2;
   border-left: 3px solid #B38F1D;
@@ -287,26 +342,33 @@ div.chef-note {
   margin-top: 1.2em;
   font-style: italic;
 }
-.title-page { text-align: center; margin-top: 25%; }
+/* TOC & FRONT/BACK MATTER */
+nav#toc ol { list-style-type: none; padding-left: 0; line-height: 1.9; }
+nav#toc li { border-bottom: 1px dotted #D6CFC0; padding: 0.2em 0; }
+nav#toc a { text-decoration: none; color: #0A1128; }
+p.author-line { margin: 0 0 0.45em 0; line-height: 1.55; }
+a.author-link { color: #9A7B16; text-decoration: underline; word-break: break-all; }
+.title-page { text-align: center; margin-top: 22%; }
 .title-page h1 { font-size: 2.1em; margin-bottom: 0.3em; }
 .title-page .author { margin-top: 3em; font-weight: bold; letter-spacing: 0.08em; }
-.copyright-page { font-size: 0.85em; color: #4A5568; margin-top: 20%; }
-.dedication-page { text-align: center; font-style: italic; margin-top: 30%; }
+.copyright-page { font-size: 0.85em; color: #4A5568; margin-top: 18%; }
+.dedication-page { text-align: center; font-style: italic; margin-top: 28%; }
 .cover-wrap { text-align: center; margin: 0; padding: 0; }
 .cover-wrap img { max-width: 100%; max-height: 100vh; }
 `;
   zip.file("OEBPS/styles.css", css);
 
-  const spineItems: { id: string; href: string; title: string }[] = [];
+  const spineItems: { id: string; href: string; title: string; includeInToc?: boolean }[] = [];
+  const extraManifestImages: { id: string; href: string; mediaType: string }[] = [];
 
-  // Cover XHTML
+  // 1. Cover
   zip.file(
     "OEBPS/cover.xhtml",
     wrapXhtml("Cover", `<div class="cover-wrap"><img src="cover.jpg" alt="${escXml(project.title)}" /></div>`)
   );
-  spineItems.push({ id: "cover-page", href: "cover.xhtml", title: "Cover" });
+  spineItems.push({ id: "cover-page", href: "cover.xhtml", title: "Cover", includeInToc: false });
 
-  // Title Page
+  // 2. Title Page
   zip.file(
     "OEBPS/title.xhtml",
     wrapXhtml(
@@ -320,9 +382,9 @@ div.chef-note {
       </div>`
     )
   );
-  spineItems.push({ id: "title-page", href: "title.xhtml", title: "Title Page" });
+  spineItems.push({ id: "title-page", href: "title.xhtml", title: "Title Page", includeInToc: true });
 
-  // Copyright Page
+  // 3. Copyright Page
   if (project.frontMatter.includeCopyright) {
     zip.file(
       "OEBPS/copyright.xhtml",
@@ -337,50 +399,71 @@ div.chef-note {
         </div>`
       )
     );
-    spineItems.push({ id: "copyright-page", href: "copyright.xhtml", title: "Copyright" });
+    spineItems.push({ id: "copyright-page", href: "copyright.xhtml", title: "Copyright", includeInToc: true });
   }
 
-  // Dedication
+  // 4. Dedication
   if (project.frontMatter.dedication.trim()) {
     zip.file(
       "OEBPS/dedication.xhtml",
       wrapXhtml("Dedication", `<div class="dedication-page"><p>${escXml(project.frontMatter.dedication)}</p></div>`)
     );
-    spineItems.push({ id: "dedication-page", href: "dedication.xhtml", title: "Dedication" });
+    spineItems.push({ id: "dedication-page", href: "dedication.xhtml", title: "Dedication", includeInToc: true });
   }
 
-  // Content sections
+  // 5. VISIBLE TABLE OF CONTENTS PAGE INSIDE THE READING SPINE!
+  if (project.frontMatter.includeToc) {
+    spineItems.push({ id: "nav", href: "toc.xhtml", title: "Table of Contents", includeInToc: false });
+  }
+
+  // 6. Content Sections (each on its own XHTML document = guaranteed new page in every eReader!)
   const sections = sampleOnly ? project.sections.slice(0, 2) : project.sections;
   sections.forEach((sec, idx) => {
+    let embeddedHref: string | undefined;
+    if (sec.imageDataUrl && sec.imageDataUrl.startsWith("data:image/")) {
+      const isPng = sec.imageDataUrl.includes("image/png");
+      const ext = isPng ? "png" : "jpg";
+      const imgHref = `images/sec_${idx + 1}.${ext}`;
+      const b64 = sec.imageDataUrl.split(",")[1];
+      if (b64) {
+        zip.file(`OEBPS/${imgHref}`, b64, { base64: true });
+        extraManifestImages.push({
+          id: `img_sec_${idx + 1}`,
+          href: imgHref,
+          mediaType: isPng ? "image/png" : "image/jpeg"
+        });
+        embeddedHref = imgHref;
+      }
+    }
     const filename = `sec_${idx + 1}.xhtml`;
-    const bodyHtml = buildSectionHtml(sec, project);
+    const bodyHtml = buildSectionHtml(sec, project, embeddedHref);
     zip.file(`OEBPS/${filename}`, wrapXhtml(sec.title, bodyHtml));
-    spineItems.push({ id: `sec_${idx + 1}`, href: filename, title: sec.title });
+    spineItems.push({ id: `sec_${idx + 1}`, href: filename, title: sec.title, includeInToc: true });
   });
 
-  // Back matter
+  // 7. Back Matter: About the Author (with clickable website URLs!)
   if (project.backMatter.aboutAuthor.trim() && !sampleOnly) {
     zip.file(
       "OEBPS/about.xhtml",
       wrapXhtml(
         "About the Author",
-        `<section>
+        `<section class="chapter-page">
           <h1 class="chapter-title">About the Author</h1>
           <hr class="ornament" />
-          <p class="first-para">${escXml(project.backMatter.aboutAuthor)}</p>
+          ${linkifyAuthorBioHtml(project.backMatter.aboutAuthor)}
           ${project.backMatter.alsoBy.trim() ? `<p style="margin-top:1.5em;"><strong>Also by ${escXml(project.author)}:</strong> ${escXml(project.backMatter.alsoBy)}</p>` : ""}
         </section>`
       )
     );
-    spineItems.push({ id: "about-page", href: "about.xhtml", title: "About the Author" });
+    spineItems.push({ id: "about-page", href: "about.xhtml", title: "About the Author", includeInToc: true });
   }
 
   const bookUuid = `urn:uuid:csapress-${project.id}`;
   const modifiedIso = new Date().toISOString().replace(/\.\d+Z$/, "Z");
 
-  // EPUB 3 Nav TOC (toc.xhtml)
-  const navListHtml = spineItems
-    .filter((i) => i.id !== "cover-page")
+  // Build visible clickable Table of Contents (toc.xhtml)
+  const tocNavItems = spineItems.filter((i) => i.includeInToc);
+  const navListHtml = tocNavItems
     .map((item) => `      <li><a href="${item.href}">${escXml(item.title)}</a></li>`)
     .join("\n");
 
@@ -397,6 +480,7 @@ div.chef-note {
 <body>
   <nav epub:type="toc" id="toc">
     <h1 class="chapter-title">Table of Contents</h1>
+    <hr class="ornament" />
     <ol>
 ${navListHtml}
     </ol>
@@ -405,9 +489,8 @@ ${navListHtml}
 </html>`
   );
 
-  // EPUB 2 Legacy NCX (for older Kindle & e-readers)
-  const ncxPoints = spineItems
-    .filter((i) => i.id !== "cover-page")
+  // EPUB 2 Legacy NCX
+  const ncxPoints = tocNavItems
     .map(
       (item, idx) => `    <navPoint id="navPoint-${idx + 1}" playOrder="${idx + 1}">
       <navLabel><text>${escXml(item.title)}</text></navLabel>
@@ -431,13 +514,15 @@ ${ncxPoints}
 </ncx>`
   );
 
-  // OPF Package Manifest & Spine
   const manifestEntries = [
     `<item id="nav" href="toc.xhtml" media-type="application/xhtml+xml" properties="nav"/>`,
     `<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>`,
     `<item id="css" href="styles.css" media-type="text/css"/>`,
     `<item id="cover-image" href="cover.jpg" media-type="image/jpeg" properties="cover-image"/>`,
-    ...spineItems.map((item) => `<item id="${item.id}" href="${item.href}" media-type="application/xhtml+xml"/>`)
+    ...extraManifestImages.map((img) => `<item id="${img.id}" href="${img.href}" media-type="${img.mediaType}"/>`),
+    ...spineItems
+      .filter((item) => item.id !== "nav")
+      .map((item) => `<item id="${item.id}" href="${item.href}" media-type="application/xhtml+xml"/>`)
   ].join("\n    ");
 
   const spineEntries = spineItems.map((item) => `<itemref idref="${item.id}"/>`).join("\n    ");

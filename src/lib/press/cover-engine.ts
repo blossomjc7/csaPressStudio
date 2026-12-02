@@ -143,7 +143,11 @@ async function paintFrontPanel(
       ? "A COLLECTION OF POETRY"
       : project.genre === "cookbook"
         ? "A CULINARY EDITION"
-        : project.frontMatter.publisherName.toUpperCase() || "CSA PRESS EDITION";
+        : project.genre === "kids-storybook"
+          ? "CHILDREN’S STORYBOOK EDITION"
+          : project.genre === "coloring-activity"
+            ? "COLORING & ACTIVITY EDITION"
+            : project.frontMatter.publisherName.toUpperCase() || "CSA PRESS EDITION";
   ctx.fillText(eyebrow, cx, y + h * 0.14);
 
   // Title

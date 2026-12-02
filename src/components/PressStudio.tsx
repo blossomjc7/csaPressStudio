@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   BookOpen, Feather, Utensils, FileUp, Plus, Trash2, ArrowUp, ArrowDown,
   Download, Sparkles, Sliders, Image as ImageIcon, CheckCircle2, Lock,
-  KeyRound, Cloud, Layers, Eye, X, Wand2, AlertCircle
+  KeyRound, Cloud, Layers, Eye, X, Wand2, AlertCircle, Palette, Baby
 } from 'lucide-react';
 import {
   type BookProject,
@@ -10,6 +10,8 @@ import {
   type BookSection,
   type CoverTemplateId,
   TRIM_SIZES,
+  CHRISTINE_DEFAULT_AUTHOR_BIO,
+  CHRISTINE_DEFAULT_ALSO_BY,
   getTrimSpec,
   calculateGutterInches,
   calculateFullWrapDimensions,
@@ -55,7 +57,6 @@ export default function PressStudio() {
   const [pass, setPass] = useState<PressPass | null>(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
 
-  // Import & Smart Paste state
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [rawPasteText, setRawPasteText] = useState('');
   const [statusBanner, setStatusBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -67,7 +68,7 @@ export default function PressStudio() {
 
   const docxInputRef = useRef<HTMLInputElement>(null);
   const coverImgRef = useRef<HTMLInputElement>(null);
-  const recipeImgRef = useRef<HTMLInputElement>(null);
+  const sectionImgRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     try {
@@ -75,7 +76,11 @@ export default function PressStudio() {
       if (savedProj) {
         const parsed: BookProject = JSON.parse(savedProj);
         if (parsed?.sections?.length) {
-          setProject(parsed);
+          setProject({
+            ...parsed,
+            coloringOptions: parsed.coloringOptions || { singleSidedBlankBacks: true, showPageBorder: true },
+            frontMatter: { ...parsed.frontMatter, includeToc: parsed.frontMatter?.includeToc ?? true }
+          });
           setActiveSectionId(parsed.sections[0].id);
         }
       } else {
@@ -95,7 +100,6 @@ export default function PressStudio() {
     return () => window.removeEventListener('press-pass-updated', onPass);
   }, []);
 
-  // Auto-save active project locally
   useEffect(() => {
     try {
       localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify(project));
@@ -122,9 +126,11 @@ export default function PressStudio() {
       compiledPageCount ||
       Math.max(
         24,
-        (project.genre === 'poetry' && project.poetryOptions.onePoemPerPage
-          ? project.sections.length * 2 + 8
-          : Math.ceil(words / (project.genre === 'cookbook' ? 140 : 250)) + 8)
+        project.genre === 'coloring-activity'
+          ? project.sections.length * (project.coloringOptions?.singleSidedBlankBacks ? 2 : 1) + 8
+          : project.genre === 'poetry' || project.genre === 'kids-storybook'
+            ? project.sections.length * 2 + 8
+            : Math.ceil(words / (project.genre === 'cookbook' ? 140 : 250)) + 8
       );
     const gutterIn = calculateGutterInches(estInteriorPages, project.binding);
     const wrapDims = calculateFullWrapDimensions(trimSpec, estInteriorPages, project.paperStock, project.binding);
@@ -136,7 +142,7 @@ export default function PressStudio() {
 
   const notify = (type: 'ok' | 'err', text: string) => {
     setStatusBanner({ type, text });
-    setTimeout(() => setStatusBanner((prev) => (prev?.text === text ? null : prev)), 4500);
+    setTimeout(() => setStatusBanner((prev) => (prev?.text === text ? null : prev)), 4800);
   };
 
   const switchGenreTemplate = (genre: BookGenre) => {
@@ -144,7 +150,14 @@ export default function PressStudio() {
     setProject(fresh);
     setActiveSectionId(fresh.sections[0].id);
     setCompiledPageCount(null);
-    notify('ok', `Loaded ${genre.toUpperCase()} starter manuscript & recommended worldwide trim (${fresh.trimSize.replace('x', '" × ')}")`);
+    const labelMap: Record<BookGenre, string> = {
+      poetry: 'Poetry Collection',
+      novel: 'Novel / Devotional',
+      cookbook: 'Cookbook & Recipes',
+      'kids-storybook': 'Kids Picture Storybook',
+      'coloring-activity': 'Coloring & Activity Book'
+    };
+    notify('ok', `Loaded ${labelMap[genre]} template (${fresh.trimSize.replace('x', '" × ')}") with Table of Contents & Christine A.’s website links!`);
   };
 
   const updateSection = (patch: Partial<BookSection>) => {
@@ -158,12 +171,53 @@ export default function PressStudio() {
 
   const addSection = () => {
     const n = project.sections.length + 1;
-    const newSec: BookSection =
-      project.genre === 'poetry'
-        ? { id: `sec_${Date.now()}`, title: `Poem ${n}`, subtitle: '', epigraph: '', body: 'Write your first stanza here,\nLine by deliberate line.\n\nLeave one blank line between stanzas\nTo keep each stanza whole on the page.' }
-        : project.genre === 'cookbook'
-          ? { id: `sec_${Date.now()}`, title: `Recipe ${n}`, subtitle: 'Family Favorite', prepTime: '15 mins', cookTime: '30 mins', servings: '4 servings', body: 'Short warm recipe introduction.', ingredients: '1 cup main ingredient\n2 tbsp olive oil\nPinch of sea salt', steps: 'Preheat oven and prepare pan.\nCombine ingredients gently.\nBake until golden and fragrant.', chefNotes: '' }
-          : { id: `sec_${Date.now()}`, title: `Chapter ${n}`, subtitle: '', epigraph: '', body: 'Begin your new chapter here. Use *** on its own line for a decorative scene break.' };
+    let newSec: BookSection;
+    if (project.genre === 'poetry') {
+      newSec = {
+        id: `sec_${Date.now()}`,
+        title: `Poem ${n}`,
+        subtitle: '',
+        epigraph: '',
+        body: 'Write your first stanza here,\nLine by deliberate line.\n\nLeave one blank line between stanzas\nTo keep each stanza whole on the page.'
+      };
+    } else if (project.genre === 'cookbook') {
+      newSec = {
+        id: `sec_${Date.now()}`,
+        title: `Recipe ${n}`,
+        subtitle: 'Family Favorite',
+        prepTime: '15 mins',
+        cookTime: '30 mins',
+        servings: '4 servings',
+        body: 'Short warm recipe introduction.',
+        ingredients: '1 cup main ingredient\n2 tbsp olive oil\nPinch of sea salt',
+        steps: 'Preheat oven and prepare pan.\nCombine ingredients gently.\nBake until golden and fragrant.',
+        chefNotes: ''
+      };
+    } else if (project.genre === 'kids-storybook') {
+      newSec = {
+        id: `sec_${Date.now()}`,
+        title: `Chapter ${n}: New Adventure`,
+        subtitle: `Page Spread ${n}`,
+        epigraph: '',
+        body: 'Write your warm, child-friendly story paragraphs here. Upload a matching illustration above to create a full picture-book spread!'
+      };
+    } else if (project.genre === 'coloring-activity') {
+      newSec = {
+        id: `sec_${Date.now()}`,
+        title: `Page ${n}: New Coloring Sheet`,
+        subtitle: 'Coloring & Activity Page',
+        body: 'Short encouraging caption or Bible verse for young artists.',
+        activityPrompt: 'Activity Challenge: Draw or write something fun below!'
+      };
+    } else {
+      newSec = {
+        id: `sec_${Date.now()}`,
+        title: `Chapter ${n}`,
+        subtitle: '',
+        epigraph: '',
+        body: 'Begin your new chapter here. Use *** on its own line for a decorative scene break.'
+      };
+    }
 
     setProject((prev) => ({ ...prev, sections: [...prev.sections, newSec] }));
     setActiveSectionId(newSec.id);
@@ -200,9 +254,9 @@ export default function PressStudio() {
       }));
       setActiveSectionId(imported[0].id);
       setCompiledPageCount(null);
-      notify('ok', `Imported ${imported.length} ${project.genre === 'poetry' ? 'poems' : project.genre === 'cookbook' ? 'recipes' : 'chapters'} from ${file.name}!`);
+      notify('ok', `Imported ${imported.length} sections from ${file.name} — each main title will start on a fresh page!`);
     } catch (err: any) {
-      notify('err', err?.message || 'Could not read .docx file. Ensure it is a valid Microsoft Word .docx document.');
+      notify('err', err?.message || 'Could not read .docx file. Ensure it is a valid Word .docx document.');
     } finally {
       e.target.value = '';
     }
@@ -216,10 +270,10 @@ export default function PressStudio() {
     setShowPasteModal(false);
     setRawPasteText('');
     setCompiledPageCount(null);
-    notify('ok', `Structured ${imported.length} clean sections while keeping every line intact!`);
+    notify('ok', `Structured ${imported.length} clean sections — every main title starts on a new page!`);
   };
 
-  const handleImageFile = (file: File, target: 'cover' | 'recipe') => {
+  const handleImageFile = (file: File, target: 'cover' | 'section') => {
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = String(reader.result || '');
@@ -228,7 +282,7 @@ export default function PressStudio() {
         notify('ok', 'Front cover artwork uploaded & fitted cleanly!');
       } else {
         updateSection({ imageDataUrl: dataUrl });
-        notify('ok', 'Dish photo attached to recipe!');
+        notify('ok', 'Page illustration uploaded!');
       }
     };
     reader.readAsDataURL(file);
@@ -286,7 +340,6 @@ export default function PressStudio() {
     }
   };
 
-  // --- EXPORT HANDLERS ---
   const safeSlug = (project.title || 'book').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'csa-book';
 
   const handleExportPdf = async (binding: 'paperback' | 'hardcover', sampleOnly = false) => {
@@ -302,7 +355,7 @@ export default function PressStudio() {
       triggerBlobDownload(res.bytes, `${safeSlug}-${tag}.pdf`, 'application/pdf');
       notify(
         'ok',
-        `${sampleOnly ? 'Free Sample PDF' : `${binding === 'hardcover' ? 'Hardcover' : 'Paperback'} Print PDF`} ready! (${res.totalPages} pages • ${res.widthIn.toFixed(3)}" × ${res.heightIn.toFixed(3)}" • ${res.gutterIn}" mirror gutter)`
+        `${sampleOnly ? 'Free Sample PDF' : `${binding === 'hardcover' ? 'Hardcover' : 'Paperback'} Print PDF`} ready! (${res.totalPages} pages • ${res.widthIn.toFixed(3)}" × ${res.heightIn.toFixed(3)}" • ${res.gutterIn}" mirror gutter • TOC included)`
       );
     } catch (err: any) {
       notify('err', `PDF compilation error: ${err?.message || 'Unknown error'}`);
@@ -321,7 +374,7 @@ export default function PressStudio() {
       const coverJpg = await renderEbookCoverJpg(project);
       const epubBytes = await compileEpub3(project, coverJpg, false);
       triggerBlobDownload(epubBytes, `${safeSlug}.epub`, 'application/epub+zip');
-      notify('ok', 'Valid EPUB 3 eBook exported with embedded cover & Poetry Stanza-Keep CSS!');
+      notify('ok', 'Valid EPUB 3 eBook exported with clickable Table of Contents, page breaks per chapter & embedded cover!');
     } catch (err: any) {
       notify('err', `EPUB compilation error: ${err?.message || 'Unknown error'}`);
     } finally {
@@ -336,7 +389,6 @@ export default function PressStudio() {
     }
     setExporting(`cover-${binding}`);
     try {
-      // Measure real interior page count first so spine is exact to 0.001"
       let exactPages = compiledPageCount;
       if (!exactPages) {
         const interior = await compileInteriorPdf(project, { bindingOverride: binding, sampleOnly: false });
@@ -384,29 +436,41 @@ export default function PressStudio() {
         ? 'font-sans'
         : 'font-book-garamond';
 
+  const sectionUnitPlural =
+    project.genre === 'poetry'
+      ? 'Poems'
+      : project.genre === 'cookbook'
+        ? 'Recipes'
+        : project.genre === 'kids-storybook'
+          ? 'Story Spreads'
+          : project.genre === 'coloring-activity'
+            ? 'Activity Pages'
+            : 'Chapters';
+
   return (
     <div id="press-studio" className="w-full max-w-7xl mx-auto">
-      {/* Hidden file inputs */}
       <input ref={docxInputRef} type="file" accept=".docx" className="hidden" onChange={handleDocxUpload} />
       <input ref={coverImgRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && handleImageFile(e.target.files[0], 'cover')} />
-      <input ref={recipeImgRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && handleImageFile(e.target.files[0], 'recipe')} />
+      <input ref={sectionImgRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && handleImageFile(e.target.files[0], 'section')} />
 
-      {/* Top Genre & Import Control Bar */}
+      {/* Top 5-Genre & Import Control Bar */}
       <div className="rounded-2xl bg-[#162347] border border-[#D4AF37]/30 p-4 mb-5 flex flex-wrap items-center justify-between gap-3 shadow-xl">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[10px] font-montserrat font-bold uppercase tracking-widest text-[#D4AF37] mr-1">
-            Genre Preset:
+            Book Niche:
           </span>
           {[
-            { id: 'poetry' as BookGenre, label: 'Poetry (Stanza-Keep)', icon: <Feather className="w-3.5 h-3.5" /> },
+            { id: 'poetry' as BookGenre, label: 'Poetry', icon: <Feather className="w-3.5 h-3.5" /> },
             { id: 'novel' as BookGenre, label: 'Novel / Devotional', icon: <BookOpen className="w-3.5 h-3.5" /> },
-            { id: 'cookbook' as BookGenre, label: 'Cookbook / Recipes', icon: <Utensils className="w-3.5 h-3.5" /> }
+            { id: 'cookbook' as BookGenre, label: 'Cookbook', icon: <Utensils className="w-3.5 h-3.5" /> },
+            { id: 'kids-storybook' as BookGenre, label: 'Kids Storybook', icon: <Baby className="w-3.5 h-3.5" /> },
+            { id: 'coloring-activity' as BookGenre, label: 'Coloring & Activity', icon: <Palette className="w-3.5 h-3.5" /> }
           ].map((g) => (
             <button
               key={g.id}
               type="button"
               onClick={() => switchGenreTemplate(g.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-montserrat font-bold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-montserrat font-bold transition cursor-pointer ${
                 project.genre === g.id
                   ? 'bg-[#D4AF37] text-[#0A1128]'
                   : 'bg-[#0A1128] text-slate-300 border border-white/10 hover:border-[#D4AF37]/50'
@@ -447,7 +511,6 @@ export default function PressStudio() {
         </div>
       </div>
 
-      {/* Live Notification Toast */}
       {statusBanner && (
         <div
           className={`mb-5 p-3.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-3 ${
@@ -466,12 +529,12 @@ export default function PressStudio() {
         </div>
       )}
 
-      {/* Workspace Tabs + Quick Spec Pill */}
+      {/* Workspace Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div className="inline-flex flex-wrap p-1.5 rounded-2xl sm:rounded-full bg-[#162347] border border-[#D4AF37]/25 gap-1">
           {[
             { id: 'write' as const, label: '1. Write & Structure', icon: <Feather className="w-3.5 h-3.5" /> },
-            { id: 'layout' as const, label: '2. Trim, Margins & Front Matter', icon: <Sliders className="w-3.5 h-3.5" /> },
+            { id: 'layout' as const, label: '2. Trim, TOC & Author Bio', icon: <Sliders className="w-3.5 h-3.5" /> },
             { id: 'cover' as const, label: '3. Full-Wrap Cover Maker', icon: <ImageIcon className="w-3.5 h-3.5" /> },
             { id: 'export' as const, label: '4. Export Print PDF & EPUB 3', icon: <Download className="w-3.5 h-3.5" /> }
           ].map((t) => (
@@ -521,7 +584,7 @@ export default function PressStudio() {
 
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-montserrat font-bold uppercase tracking-widest text-[#D4AF37]">
-                  {project.genre === 'poetry' ? 'Poems' : project.genre === 'cookbook' ? 'Recipes' : 'Chapters'} ({project.sections.length})
+                  {sectionUnitPlural} ({project.sections.length})
                 </span>
                 <button
                   type="button"
@@ -533,7 +596,11 @@ export default function PressStudio() {
                 </button>
               </div>
 
-              <div className="space-y-1.5 max-h-[420px] overflow-y-auto pr-1">
+              <p className="text-[10px] text-slate-400 leading-snug">
+                Every item below automatically starts on a <strong>fresh new page</strong> in Paperback, Hardcover &amp; EPUB 3.
+              </p>
+
+              <div className="space-y-1.5 max-h-[390px] overflow-y-auto pr-1">
                 {project.sections.map((sec, idx) => (
                   <div
                     key={sec.id}
@@ -571,7 +638,7 @@ export default function PressStudio() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[10px] font-montserrat font-bold uppercase tracking-wider text-[#D4AF37] mb-1">
-                      {project.genre === 'poetry' ? 'Poem Title' : project.genre === 'cookbook' ? 'Recipe Title' : 'Chapter Title'}
+                      Main Title (Starts New Page)
                     </label>
                     <input
                       type="text"
@@ -582,7 +649,7 @@ export default function PressStudio() {
                   </div>
                   <div>
                     <label className="block text-[10px] font-montserrat font-bold uppercase tracking-wider text-slate-400 mb-1">
-                      Optional Subtitle / Category
+                      Optional Subtitle / Verse Tag
                     </label>
                     <input
                       type="text"
@@ -594,51 +661,37 @@ export default function PressStudio() {
                   </div>
                 </div>
 
-                {project.genre !== 'cookbook' ? (
-                  <>
-                    <div>
-                      <label className="block text-[10px] font-montserrat font-bold uppercase tracking-wider text-slate-400 mb-1">
-                        Optional Epigraph / Scripture Quote
-                      </label>
-                      <input
-                        type="text"
-                        value={activeSection.epigraph || ''}
-                        onChange={(e) => updateSection({ epigraph: e.target.value })}
-                        placeholder="Optional italic opening quote..."
-                        className="w-full px-3.5 py-2 rounded-xl bg-[#0A1128] border border-white/10 focus:border-[#D4AF37] outline-none text-xs italic text-slate-200"
-                      />
+                {/* KIDS STORYBOOK & COLORING/ACTIVITY ARTWORK UPLOADER */}
+                {(project.genre === 'kids-storybook' || project.genre === 'coloring-activity') && (
+                  <div className="rounded-xl bg-[#0A1128]/80 border border-[#D4AF37]/30 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs text-slate-300">
+                      <strong className="text-[#D4AF37] block">
+                        {project.genre === 'coloring-activity' ? 'Coloring / Activity Line-Art Image' : 'Storybook Page Illustration'}
+                      </strong>
+                      <span>{activeSection.imageDataUrl ? 'Artwork attached & sized for print' : 'Upload PNG or JPG artwork for this page'}</span>
                     </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => sectionImgRef.current?.click()}
+                        className="px-3.5 py-2 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] font-montserrat font-bold text-xs cursor-pointer"
+                      >
+                        {activeSection.imageDataUrl ? 'Replace Art' : '+ Upload Page Art'}
+                      </button>
+                      {activeSection.imageDataUrl && (
+                        <button
+                          type="button"
+                          onClick={() => updateSection({ imageDataUrl: undefined })}
+                          className="px-3 py-2 rounded-full bg-white/10 hover:bg-rose-500/20 text-xs text-slate-200 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
 
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-[10px] font-montserrat font-bold uppercase tracking-wider text-[#D4AF37]">
-                          {project.genre === 'poetry' ? `Stanzas & Verse (${metrics.stanzaCount} stanzas — Stanza-Keep Active)` : 'Chapter Prose (use *** for scene breaks)'}
-                        </label>
-                        {project.genre === 'novel' && (
-                          <button
-                            type="button"
-                            onClick={() => updateSection({ body: `${activeSection.body.trimEnd()}\n\n***\n\n` })}
-                            className="text-[10px] font-montserrat font-bold text-[#D4AF37] hover:underline cursor-pointer"
-                          >
-                            + Scene Break
-                          </button>
-                        )}
-                      </div>
-                      <textarea
-                        rows={15}
-                        value={activeSection.body}
-                        onChange={(e) => updateSection({ body: e.target.value })}
-                        placeholder={
-                          project.genre === 'poetry'
-                            ? 'Write stanza lines here...\nPress Enter once for the next line.\nPress Enter twice for a clean stanza break (never split across pages!).'
-                            : 'Write chapter paragraphs separated by a blank line...'
-                        }
-                        className="w-full px-4 py-3.5 rounded-xl bg-[#0A1128] border border-white/15 focus:border-[#D4AF37] outline-none text-sm text-white leading-relaxed font-mono sm:font-sans resize-y"
-                      />
-                    </div>
-                  </>
-                ) : (
-                  /* Cookbook Structured Recipe Editor */
+                {project.genre === 'cookbook' ? (
                   <div className="space-y-3">
                     <div className="grid grid-cols-3 gap-2">
                       <input type="text" value={activeSection.prepTime || ''} onChange={(e) => updateSection({ prepTime: e.target.value })} placeholder="Prep (15m)" className="px-3 py-2 rounded-xl bg-[#0A1128] border border-white/15 text-xs text-white" />
@@ -647,7 +700,7 @@ export default function PressStudio() {
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <input type="text" value={activeSection.body} onChange={(e) => updateSection({ body: e.target.value })} placeholder="Short warm recipe description..." className="flex-1 px-3 py-2 rounded-xl bg-[#0A1128] border border-white/15 text-xs text-slate-200" />
-                      <button type="button" onClick={() => recipeImgRef.current?.click()} className="px-3 py-2 rounded-xl bg-[#0A1128] border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-bold shrink-0 cursor-pointer">
+                      <button type="button" onClick={() => sectionImgRef.current?.click()} className="px-3 py-2 rounded-xl bg-[#0A1128] border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-bold shrink-0 cursor-pointer">
                         {activeSection.imageDataUrl ? 'Change Photo' : '+ Dish Photo'}
                       </button>
                     </div>
@@ -663,6 +716,68 @@ export default function PressStudio() {
                     </div>
                     <input type="text" value={activeSection.chefNotes || ''} onChange={(e) => updateSection({ chefNotes: e.target.value })} placeholder="Optional Chef's Note or Serving Tip..." className="w-full px-3.5 py-2 rounded-xl bg-[#0A1128] border border-white/15 text-xs italic text-slate-200" />
                   </div>
+                ) : project.genre === 'coloring-activity' ? (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-[10px] font-montserrat font-bold uppercase tracking-wider text-slate-300 mb-1">
+                        Top Page Caption / Encouragement
+                      </label>
+                      <textarea rows={3} value={activeSection.body} onChange={(e) => updateSection({ body: e.target.value })} placeholder="Short encouraging caption or Bible verse above the coloring frame..." className="w-full px-3.5 py-2.5 rounded-xl bg-[#0A1128] border border-white/15 text-xs text-white leading-relaxed" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-montserrat font-bold uppercase tracking-wider text-[#D4AF37] mb-1">
+                        Bottom Activity Prompt / Tracing Question (adds 2 kid writing lines)
+                      </label>
+                      <textarea rows={3} value={activeSection.activityPrompt || ''} onChange={(e) => updateSection({ activityPrompt: e.target.value })} placeholder="Optional activity question or puzzle prompt below the coloring art..." className="w-full px-3.5 py-2.5 rounded-xl bg-[#0A1128] border border-white/15 text-xs text-white leading-relaxed" />
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-[10px] font-montserrat font-bold uppercase tracking-wider text-slate-400 mb-1">
+                        Optional Epigraph / Opening Quote
+                      </label>
+                      <input
+                        type="text"
+                        value={activeSection.epigraph || ''}
+                        onChange={(e) => updateSection({ epigraph: e.target.value })}
+                        placeholder="Optional italic opening quote..."
+                        className="w-full px-3.5 py-2 rounded-xl bg-[#0A1128] border border-white/10 focus:border-[#D4AF37] outline-none text-xs italic text-slate-200"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-[10px] font-montserrat font-bold uppercase tracking-wider text-[#D4AF37]">
+                          {project.genre === 'poetry'
+                            ? `Stanzas & Verse (${metrics.stanzaCount} stanzas — Stanza-Keep Active)`
+                            : project.genre === 'kids-storybook'
+                              ? 'Storybook Text (Large Kid-Friendly Print Type)'
+                              : 'Chapter Prose (use *** for scene breaks)'}
+                        </label>
+                        {project.genre === 'novel' && (
+                          <button
+                            type="button"
+                            onClick={() => updateSection({ body: `${activeSection.body.trimEnd()}\n\n***\n\n` })}
+                            className="text-[10px] font-montserrat font-bold text-[#D4AF37] hover:underline cursor-pointer"
+                          >
+                            + Scene Break
+                          </button>
+                        )}
+                      </div>
+                      <textarea
+                        rows={project.genre === 'kids-storybook' ? 10 : 15}
+                        value={activeSection.body}
+                        onChange={(e) => updateSection({ body: e.target.value })}
+                        placeholder={
+                          project.genre === 'poetry'
+                            ? 'Write stanza lines here...\nPress Enter once for next line.\nPress Enter twice for a clean stanza break (never split across pages!).'
+                            : 'Write paragraphs separated by a blank line...'
+                        }
+                        className="w-full px-4 py-3.5 rounded-xl bg-[#0A1128] border border-white/15 focus:border-[#D4AF37] outline-none text-sm text-white leading-relaxed resize-y"
+                      />
+                    </div>
+                  </>
                 )}
               </>
             )}
@@ -673,113 +788,119 @@ export default function PressStudio() {
             <div className="w-full flex items-center justify-between mb-3">
               <span className="text-[10px] font-montserrat font-bold uppercase tracking-widest text-[#D4AF37] flex items-center gap-1.5">
                 <Eye className="w-3.5 h-3.5" />
-                Live Print Preview ({trimSpec.widthIn}" × {trimSpec.heightIn}")
+                Live Page ({trimSpec.widthIn}" × {trimSpec.heightIn}")
               </span>
-              {project.genre === 'poetry' && project.poetryOptions.keepStanzasTogether && (
-                <span className="px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-500/40 text-emerald-300 text-[9px] font-montserrat font-bold">
-                  STANZA-KEEP ON
-                </span>
-              )}
+              <span className="px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-500/40 text-emerald-300 text-[9px] font-montserrat font-bold">
+                {project.genre === 'poetry' ? 'STANZA-KEEP ON' : project.genre === 'coloring-activity' && project.coloringOptions?.singleSidedBlankBacks ? '1-SIDED SAFE' : 'NEW PAGE / CH'}
+              </span>
             </div>
 
-            {/* Paper Sheet Mockup scaled to true trim aspect ratio */}
             <div
-              className={`w-full max-w-[330px] bg-[#FAF9F6] text-[#111827] rounded-sm shadow-2xl border border-slate-300 p-6 flex flex-col justify-between overflow-hidden ${previewFontClass}`}
+              className={`w-full max-w-[330px] bg-[#FAF9F6] text-[#111827] rounded-sm shadow-2xl border border-slate-300 p-5 flex flex-col justify-between overflow-hidden ${previewFontClass}`}
               style={{ aspectRatio: `${trimSpec.widthIn} / ${trimSpec.heightIn}` }}
             >
-              <div className="overflow-y-auto pr-1 flex-1">
-                {project.runningHeaders && (
-                  <div className="text-[8px] font-montserrat tracking-[0.2em] uppercase text-slate-400 text-center mb-4">
+              <div className={`overflow-y-auto pr-1 flex-1 ${project.genre === 'coloring-activity' && project.coloringOptions?.showPageBorder ? 'border-2 border-[#0A1128] p-3' : ''}`}>
+                {project.runningHeaders && project.genre !== 'coloring-activity' && project.genre !== 'kids-storybook' && (
+                  <div className="text-[8px] font-montserrat tracking-[0.2em] uppercase text-slate-400 text-center mb-3">
                     {project.title}
                   </div>
                 )}
 
                 {activeSection && (
                   <>
-                    <h4 className={`font-bold text-[#0A1128] ${project.genre === 'cookbook' ? 'text-left text-base' : 'text-center text-base'} mt-2`}>
+                    <h4 className={`font-bold text-[#0A1128] ${project.genre === 'cookbook' ? 'text-left text-base' : 'text-center text-sm sm:text-base'} mt-1`}>
                       {activeSection.title}
                     </h4>
                     {activeSection.subtitle && (
-                      <p className={`italic text-[11px] text-slate-500 ${project.genre === 'cookbook' ? 'text-left' : 'text-center'} mt-0.5`}>
+                      <p className={`italic text-[10.5px] text-slate-500 ${project.genre === 'cookbook' ? 'text-left' : 'text-center'} mt-0.5`}>
                         {activeSection.subtitle}
                       </p>
                     )}
-                    <div className={`h-px bg-[#D4AF37] my-3 ${project.genre === 'cookbook' ? 'w-full' : 'w-10 mx-auto'}`} />
+                    {project.genre !== 'coloring-activity' && (
+                      <div className={`h-px bg-[#D4AF37] my-2.5 ${project.genre === 'cookbook' ? 'w-full' : 'w-10 mx-auto'}`} />
+                    )}
 
                     {activeSection.epigraph && (
                       <p className="italic text-[10px] text-slate-500 text-center mb-3 px-2">{activeSection.epigraph}</p>
                     )}
 
-                    {/* Poetry Live Stanza Rendering */}
                     {project.genre === 'poetry' && (
                       <div className={project.poetryOptions.alignment === 'center' ? 'text-center' : project.poetryOptions.alignment === 'optical-center' ? 'w-fit mx-auto text-left' : 'text-left'}>
-                        {(activeSection.body || '')
-                          .replace(/\r\n/g, '\n')
-                          .split(/\n\s*\n/)
-                          .filter((st) => st.trim())
-                          .map((stanza, idx) => (
-                            <div key={idx} className="mb-3.5 text-[11px] leading-[1.45] whitespace-pre-wrap">
-                              {stanza}
-                            </div>
-                          ))}
+                        {(activeSection.body || '').replace(/\r\n/g, '\n').split(/\n\s*\n/).filter((st) => st.trim()).map((stanza, idx) => (
+                          <div key={idx} className="mb-3 text-[11px] leading-[1.45] whitespace-pre-wrap">{stanza}</div>
+                        ))}
                       </div>
                     )}
 
-                    {/* Novel Live Prose Rendering */}
+                    {project.genre === 'kids-storybook' && (
+                      <div className="space-y-3">
+                        {activeSection.imageDataUrl ? (
+                          <img src={activeSection.imageDataUrl} alt="Story art" className="w-full h-36 object-contain rounded bg-white border border-slate-200" />
+                        ) : (
+                          <div className="w-full h-28 rounded border border-dashed border-[#D4AF37]/60 bg-amber-50/40 flex items-center justify-center text-[10px] italic text-slate-500">
+                            Illustration Frame (Upload in Editor)
+                          </div>
+                        )}
+                        <div className="space-y-2 text-[12px] leading-[1.55] text-slate-800">
+                          {(activeSection.body || '').split(/\n\s*\n/).filter(Boolean).map((p, i) => <p key={i}>{p}</p>)}
+                        </div>
+                      </div>
+                    )}
+
+                    {project.genre === 'coloring-activity' && (
+                      <div className="space-y-2.5 mt-2">
+                        {activeSection.body && <p className="text-[10px] italic text-center text-slate-600">{activeSection.body}</p>}
+                        {activeSection.imageDataUrl ? (
+                          <img src={activeSection.imageDataUrl} alt="Coloring art" className="w-full h-44 object-contain bg-white" />
+                        ) : (
+                          <div className="w-full h-40 border border-slate-300 bg-white flex items-center justify-center text-[10px] italic text-slate-400">
+                            Coloring / Maze Artwork Area
+                          </div>
+                        )}
+                        {activeSection.activityPrompt && (
+                          <div className="pt-1 space-y-2">
+                            <p className="text-[10px] font-bold text-[#0A1128]">{activeSection.activityPrompt}</p>
+                            <div className="h-3 border-b border-slate-400" />
+                            <div className="h-3 border-b border-slate-400" />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {project.genre === 'novel' && (
                       <div className="space-y-1 text-[11px] leading-[1.48] text-slate-800">
-                        {(activeSection.body || '')
-                          .replace(/\r\n/g, '\n')
-                          .split(/\n\s*\n/)
-                          .filter((p) => p.trim())
-                          .map((para, idx) =>
-                            /^(\*\s*\*\s*\*|---|###)$/.test(para.trim()) ? (
-                              <div key={idx} className="text-center text-[#B38F1D] py-2 text-xs tracking-widest">
-                                {project.novelOptions.sceneBreakSymbol}
-                              </div>
-                            ) : (
-                              <p
-                                key={idx}
-                                className={idx === 0 ? '' : 'indent-5'}
-                              >
-                                {idx === 0 && project.novelOptions.dropCaps ? (
-                                  <>
-                                    <span className="float-left text-3xl leading-[0.82] font-bold text-[#B38F1D] pr-1.5 pt-0.5">
-                                      {para.trim()[0]}
-                                    </span>
-                                    {para.trim().slice(1)}
-                                  </>
-                                ) : (
-                                  para
-                                )}
-                              </p>
-                            )
-                          )}
+                        {(activeSection.body || '').replace(/\r\n/g, '\n').split(/\n\s*\n/).filter((p) => p.trim()).map((para, idx) =>
+                          /^(\*\s*\*\s*\*|---|###)$/.test(para.trim()) ? (
+                            <div key={idx} className="text-center text-[#B38F1D] py-2 text-xs tracking-widest">{project.novelOptions.sceneBreakSymbol}</div>
+                          ) : (
+                            <p key={idx} className={idx === 0 ? '' : 'indent-5'}>
+                              {idx === 0 && project.novelOptions.dropCaps ? (
+                                <>
+                                  <span className="float-left text-3xl leading-[0.82] font-bold text-[#B38F1D] pr-1.5 pt-0.5">{para.trim()[0]}</span>
+                                  {para.trim().slice(1)}
+                                </>
+                              ) : para}
+                            </p>
+                          )
+                        )}
                       </div>
                     )}
 
-                    {/* Cookbook Live Two-Column Preview */}
                     {project.genre === 'cookbook' && (
                       <div className="space-y-2.5 text-[10px]">
                         <div className="bg-[#F2EFE7] border border-[#E2DAC4] px-2.5 py-1 text-[8.5px] font-montserrat font-bold text-slate-700 text-center">
                           PREP {activeSection.prepTime || '—'} • COOK {activeSection.cookTime || '—'} • SERVES {activeSection.servings || '—'}
                         </div>
-                        {activeSection.imageDataUrl && (
-                          <img src={activeSection.imageDataUrl} alt="Dish" className="w-full h-24 object-cover rounded" />
-                        )}
+                        {activeSection.imageDataUrl && <img src={activeSection.imageDataUrl} alt="Dish" className="w-full h-24 object-cover rounded" />}
                         {activeSection.body && <p className="italic text-slate-600">{activeSection.body}</p>}
                         <div className="grid grid-cols-12 gap-2.5 pt-1">
                           <div className="col-span-5 space-y-1">
                             <div className="font-montserrat font-bold text-[8.5px] text-[#B38F1D] uppercase">Ingredients</div>
-                            {(activeSection.ingredients || '').split('\n').filter(Boolean).map((l, i) => (
-                              <div key={i} className="leading-snug">• {l}</div>
-                            ))}
+                            {(activeSection.ingredients || '').split('\n').filter(Boolean).map((l, i) => <div key={i} className="leading-snug">• {l}</div>)}
                           </div>
                           <div className="col-span-7 space-y-1">
                             <div className="font-montserrat font-bold text-[8.5px] text-[#B38F1D] uppercase">Method</div>
-                            {(activeSection.steps || '').split('\n').filter(Boolean).map((l, i) => (
-                              <div key={i} className="leading-snug"><strong>{i + 1}.</strong> {l}</div>
-                            ))}
+                            {(activeSection.steps || '').split('\n').filter(Boolean).map((l, i) => <div key={i} className="leading-snug"><strong>{i + 1}.</strong> {l}</div>)}
                           </div>
                         </div>
                       </div>
@@ -789,9 +910,7 @@ export default function PressStudio() {
               </div>
 
               {project.pageNumbers && (
-                <div className="text-[9px] text-slate-400 text-center pt-2 border-t border-slate-200/60">
-                  1
-                </div>
+                <div className="text-[9px] text-slate-400 text-center pt-2 border-t border-slate-200/60">1</div>
               )}
             </div>
 
@@ -807,48 +926,42 @@ export default function PressStudio() {
       )}
 
       {/* =======================================================
-          TAB 2: TRIM SIZE, MARGINS, GENRE TYPOGRAPHY & FRONT MATTER
+          TAB 2: TRIM SIZE, TOC, GENRE TYPOGRAPHY & AUTHOR BIO URLS
          ======================================================= */}
       {activeTab === 'layout' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Worldwide Trim & Binding Settings */}
           <div className="rounded-2xl bg-[#162347]/90 border border-white/10 p-6 space-y-5">
             <div>
               <p className="text-[10px] font-montserrat font-bold uppercase tracking-widest text-[#D4AF37]">
-                Global Print Compatibility
+                Worldwide Print Compatibility (8 Global Trim Sizes)
               </p>
               <h3 className="font-serif-editorial text-2xl font-bold text-white mt-1">
                 Book Trim Size, Binding & Paper
               </h3>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-montserrat font-bold uppercase tracking-wider text-slate-300 mb-2">
-                Worldwide Accepted Trim Dimensions
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {TRIM_SIZES.map((t) => {
-                  const isRec = t.recommendedFor.includes(project.genre);
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setProject({ ...project, trimSize: t.id })}
-                      className={`p-3 rounded-xl border text-left transition cursor-pointer ${
-                        project.trimSize === t.id
-                          ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white'
-                          : 'bg-[#0A1128]/70 border-white/10 text-slate-300 hover:border-white/25'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-montserrat font-bold">{t.widthIn}" × {t.heightIn}"</span>
-                        {isRec && <span className="text-[9px] px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] font-bold">RECOMMENDED</span>}
-                      </div>
-                      <div className="text-[10px] text-slate-400 mt-1">{t.note}</div>
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {TRIM_SIZES.map((t) => {
+                const isRec = t.recommendedFor.includes(project.genre);
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setProject({ ...project, trimSize: t.id })}
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      project.trimSize === t.id
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white'
+                        : 'bg-[#0A1128]/70 border-white/10 text-slate-300 hover:border-white/25'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-montserrat font-bold">{t.widthIn}" × {t.heightIn}"</span>
+                      {isRec && <span className="text-[9px] px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] font-bold">RECOMMENDED</span>}
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-1">{t.note}</div>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -884,10 +997,15 @@ export default function PressStudio() {
               </div>
             </div>
 
-            {/* Poetry / Novel Typography Rules */}
+            {/* Genre-Specific Typography & Bleed Rules */}
             <div className="rounded-xl bg-[#0A1128]/70 border border-[#D4AF37]/25 p-4 space-y-3">
-              <div className="text-[11px] font-montserrat font-bold uppercase tracking-widest text-[#D4AF37]">
-                {project.genre === 'poetry' ? 'Poetry Stanza-Keep Controls' : project.genre === 'novel' ? 'Novel Typesetting Rules' : 'Cookbook Typography'}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-montserrat font-bold uppercase tracking-widest text-[#D4AF37]">
+                  Genre Layout Rules
+                </span>
+                <span className="text-[10px] font-montserrat font-bold text-emerald-300">
+                  ✓ Every Title Starts New Page
+                </span>
               </div>
 
               {project.genre === 'poetry' && (
@@ -895,10 +1013,6 @@ export default function PressStudio() {
                   <label className="flex items-center justify-between gap-2 cursor-pointer">
                     <span><strong>Keep Stanzas Together</strong> (never split a stanza across pages)</span>
                     <input type="checkbox" checked={project.poetryOptions.keepStanzasTogether} onChange={(e) => setProject({ ...project, poetryOptions: { ...project.poetryOptions, keepStanzasTogether: e.target.checked } })} className="accent-[#D4AF37] w-4 h-4" />
-                  </label>
-                  <label className="flex items-center justify-between gap-2 cursor-pointer">
-                    <span><strong>One Poem Per Page</strong> (fresh page for every poem)</span>
-                    <input type="checkbox" checked={project.poetryOptions.onePoemPerPage} onChange={(e) => setProject({ ...project, poetryOptions: { ...project.poetryOptions, onePoemPerPage: e.target.checked } })} className="accent-[#D4AF37] w-4 h-4" />
                   </label>
                   <div className="flex items-center justify-between gap-2">
                     <span>Verse Alignment:</span>
@@ -912,6 +1026,29 @@ export default function PressStudio() {
                       <option value="center">Centered Lines</option>
                     </select>
                   </div>
+                </div>
+              )}
+
+              {project.genre === 'coloring-activity' && (
+                <div className="space-y-3 text-xs">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
+                    <span><strong>Single-Sided Blank Back Pages</strong> (stops markers bleeding through!)</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(project.coloringOptions?.singleSidedBlankBacks)}
+                      onChange={(e) => setProject({ ...project, coloringOptions: { ...(project.coloringOptions || { showPageBorder: true }), singleSidedBlankBacks: e.target.checked } })}
+                      className="accent-[#D4AF37] w-4 h-4"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
+                    <span><strong>Crisp Printable Page Border</strong> around coloring sheets</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(project.coloringOptions?.showPageBorder)}
+                      onChange={(e) => setProject({ ...project, coloringOptions: { ...(project.coloringOptions || { singleSidedBlankBacks: true }), showPageBorder: e.target.checked } })}
+                      className="accent-[#D4AF37] w-4 h-4"
+                    />
+                  </label>
                 </div>
               )}
 
@@ -931,7 +1068,7 @@ export default function PressStudio() {
               <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/10">
                 <div>
                   <label className="block text-[10px] text-slate-400 uppercase mb-1">Font Size ({project.fontSizePt}pt)</label>
-                  <input type="range" min={10} max={13} step={0.5} value={project.fontSizePt} onChange={(e) => setProject({ ...project, fontSizePt: Number(e.target.value) })} className="w-full accent-[#D4AF37]" />
+                  <input type="range" min={10} max={16} step={0.5} value={project.fontSizePt} onChange={(e) => setProject({ ...project, fontSizePt: Number(e.target.value) })} className="w-full accent-[#D4AF37]" />
                 </div>
                 <div>
                   <label className="block text-[10px] text-slate-400 uppercase mb-1">Typography Family</label>
@@ -952,7 +1089,7 @@ export default function PressStudio() {
                 Bookstore-Standard Pages
               </p>
               <h3 className="font-serif-editorial text-2xl font-bold text-white mt-1">
-                Front Matter, ISBN & Author Bio
+                Table of Contents, ISBN &amp; About the Author
               </h3>
             </div>
 
@@ -961,7 +1098,7 @@ export default function PressStudio() {
                 { key: 'includeHalfTitle', label: 'Half-Title Page' },
                 { key: 'includeTitlePage', label: 'Full Title Page' },
                 { key: 'includeCopyright', label: 'Copyright & ISBN Page' },
-                { key: 'includeToc', label: 'Auto Table of Contents' }
+                { key: 'includeToc', label: 'Table of Contents (PDF + EPUB)' }
               ].map((item) => (
                 <label key={item.key} className="flex items-center gap-2 p-2.5 rounded-xl bg-[#0A1128]/70 border border-white/10 cursor-pointer">
                   <input
@@ -1007,8 +1144,33 @@ export default function PressStudio() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-montserrat font-bold uppercase text-slate-400 mb-1">About the Author (Back Matter)</label>
-              <textarea rows={3} value={project.backMatter.aboutAuthor} onChange={(e) => setProject({ ...project, backMatter: { ...project.backMatter, aboutAuthor: e.target.value } })} className="w-full px-3.5 py-2 rounded-xl bg-[#0A1128] border border-white/15 text-xs text-white" />
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <label className="text-[10px] font-montserrat font-bold uppercase text-[#D4AF37]">
+                  About the Author &amp; Website Directory (Clickable in EPUB!)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProject({
+                      ...project,
+                      backMatter: {
+                        aboutAuthor: CHRISTINE_DEFAULT_AUTHOR_BIO,
+                        alsoBy: CHRISTINE_DEFAULT_ALSO_BY
+                      }
+                    });
+                    notify('ok', 'Inserted Christine A.’s full author bio & live website URLs!');
+                  }}
+                  className="text-[10px] font-montserrat font-bold text-[#D4AF37] hover:underline cursor-pointer"
+                >
+                  ✨ Insert Christine A. Bio &amp; All URLs
+                </button>
+              </div>
+              <textarea
+                rows={7}
+                value={project.backMatter.aboutAuthor}
+                onChange={(e) => setProject({ ...project, backMatter: { ...project.backMatter, aboutAuthor: e.target.value } })}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0A1128] border border-white/15 text-xs text-white leading-relaxed"
+              />
             </div>
           </div>
         </div>
@@ -1019,7 +1181,6 @@ export default function PressStudio() {
          ======================================================= */}
       {activeTab === 'cover' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Controls */}
           <div className="lg:col-span-5 rounded-2xl bg-[#162347]/90 border border-white/10 p-6 space-y-4">
             <div>
               <p className="text-[10px] font-montserrat font-bold uppercase tracking-widest text-[#D4AF37]">
@@ -1030,7 +1191,6 @@ export default function PressStudio() {
               </h3>
             </div>
 
-            {/* Cover Style Presets */}
             <div>
               <label className="block text-[10px] font-montserrat font-bold uppercase text-slate-400 mb-2">Editorial Palette Presets</label>
               <div className="grid grid-cols-2 gap-2">
@@ -1050,7 +1210,6 @@ export default function PressStudio() {
               </div>
             </div>
 
-            {/* Upload Full-Bleed Front Cover Artwork */}
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -1118,7 +1277,6 @@ export default function PressStudio() {
             </div>
           </div>
 
-          {/* Live Full-Wrap Cover Blueprint Preview */}
           <div className="lg:col-span-7 rounded-2xl bg-[#111B36] border border-[#D4AF37]/25 p-6 flex flex-col justify-between">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div className="text-xs font-montserrat font-bold text-[#D4AF37]">
@@ -1129,7 +1287,6 @@ export default function PressStudio() {
               </span>
             </div>
 
-            {/* Interactive 3-Panel Wrap Mockup (Back | Spine | Front) */}
             <div className="w-full overflow-x-auto py-2">
               <div
                 className="mx-auto rounded shadow-2xl overflow-hidden grid relative border border-white/15"
@@ -1141,7 +1298,6 @@ export default function PressStudio() {
                   maxWidth: '640px'
                 }}
               >
-                {/* BACK COVER */}
                 <div className={`p-5 sm:p-6 flex flex-col justify-between relative ${showCoverGuides ? 'border-r border-dashed border-[#D4AF37]/50' : ''}`}>
                   <div>
                     <div className="font-serif-editorial font-bold text-sm text-center mb-1.5" style={{ color: project.cover.accentColor }}>
@@ -1164,13 +1320,9 @@ export default function PressStudio() {
                   </div>
                 </div>
 
-                {/* SPINE */}
                 <div className={`flex items-center justify-center bg-black/15 ${showCoverGuides ? 'border-r border-dashed border-[#D4AF37]/50' : ''}`}>
                   {metrics.wrapDims.spineTextAllowed ? (
-                    <span
-                      className="font-serif-editorial text-[10px] font-bold tracking-wider whitespace-nowrap"
-                      style={{ writingMode: 'vertical-rl', color: project.cover.accentColor }}
-                    >
+                    <span className="font-serif-editorial text-[10px] font-bold tracking-wider whitespace-nowrap" style={{ writingMode: 'vertical-rl', color: project.cover.accentColor }}>
                       {project.title} • {project.author}
                     </span>
                   ) : (
@@ -1178,7 +1330,6 @@ export default function PressStudio() {
                   )}
                 </div>
 
-                {/* FRONT COVER */}
                 <div className="relative p-5 sm:p-6 flex flex-col items-center justify-between text-center overflow-hidden">
                   {project.cover.frontImageDataUrl && (
                     <>
@@ -1188,15 +1339,11 @@ export default function PressStudio() {
                   )}
                   <div className="relative z-10 w-full pt-3">
                     <div className="font-montserrat text-[8px] font-bold uppercase tracking-[0.22em] mb-3" style={{ color: project.cover.accentColor }}>
-                      {project.genre === 'poetry' ? 'A COLLECTION OF POETRY' : project.genre === 'cookbook' ? 'A CULINARY EDITION' : project.frontMatter.publisherName || 'CSA PRESS EDITION'}
+                      {project.genre === 'poetry' ? 'A COLLECTION OF POETRY' : project.genre === 'cookbook' ? 'A CULINARY EDITION' : project.genre === 'kids-storybook' ? 'CHILDREN’S STORYBOOK' : project.genre === 'coloring-activity' ? 'COLORING & ACTIVITY BOOK' : project.frontMatter.publisherName || 'CSA PRESS EDITION'}
                     </div>
-                    <div className="font-serif-editorial text-xl sm:text-2xl font-bold leading-tight mb-2.5">
-                      {project.title}
-                    </div>
+                    <div className="font-serif-editorial text-xl sm:text-2xl font-bold leading-tight mb-2.5">{project.title}</div>
                     <div className="w-10 h-0.5 mx-auto mb-2.5" style={{ backgroundColor: project.cover.accentColor }} />
-                    {project.subtitle && (
-                      <div className="font-serif-editorial italic text-xs opacity-90">{project.subtitle}</div>
-                    )}
+                    {project.subtitle && <div className="font-serif-editorial italic text-xs opacity-90">{project.subtitle}</div>}
                   </div>
                   <div className="relative z-10 pb-2 font-montserrat text-[11px] font-bold tracking-[0.18em] uppercase" style={{ color: project.cover.accentColor }}>
                     {project.author}
@@ -1206,20 +1353,10 @@ export default function PressStudio() {
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2.5 justify-end">
-              <button
-                type="button"
-                onClick={handleExportEbookCover}
-                disabled={Boolean(exporting)}
-                className="px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-montserrat font-bold cursor-pointer"
-              >
+              <button type="button" onClick={handleExportEbookCover} disabled={Boolean(exporting)} className="px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-montserrat font-bold cursor-pointer">
                 {exporting === 'cover-ebook' ? 'Rendering...' : 'Download eBook Cover JPG'}
               </button>
-              <button
-                type="button"
-                onClick={() => handleExportFullWrapCover(project.binding)}
-                disabled={Boolean(exporting)}
-                className="px-5 py-2.5 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] text-xs font-montserrat font-bold cursor-pointer"
-              >
+              <button type="button" onClick={() => handleExportFullWrapCover(project.binding)} disabled={Boolean(exporting)} className="px-5 py-2.5 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] text-xs font-montserrat font-bold cursor-pointer">
                 {exporting?.startsWith('cover-') ? 'Compiling 300 DPI PDF...' : `Export 300 DPI ${project.binding === 'hardcover' ? 'Hardcover' : 'Paperback'} Wrap PDF`}
               </button>
             </div>
@@ -1232,7 +1369,6 @@ export default function PressStudio() {
          ======================================================= */}
       {activeTab === 'export' && (
         <div className="space-y-6">
-          {/* Print Readiness Preflight Bar */}
           <div className="rounded-2xl bg-[#162347] border border-[#D4AF37]/35 p-6 grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div>
               <div className="text-[10px] font-montserrat uppercase tracking-wider text-slate-400">Worldwide Trim</div>
@@ -1247,89 +1383,64 @@ export default function PressStudio() {
               <div className="font-serif-editorial text-xl font-bold text-white mt-0.5">{metrics.wrapDims.spineIn}"</div>
             </div>
             <div>
-              <div className="text-[10px] font-montserrat uppercase tracking-wider text-slate-400">Poetry & Layout Check</div>
-              <div className="font-serif-editorial text-lg font-bold text-emerald-300 mt-0.5 flex items-center gap-1">
-                <CheckCircle2 className="w-4 h-4" />
-                {project.genre === 'poetry' ? 'Stanza-Keep Ready' : 'Print-Ready'}
+              <div className="text-[10px] font-montserrat uppercase tracking-wider text-slate-400">Page Break &amp; TOC</div>
+              <div className="font-serif-editorial text-base font-bold text-emerald-300 mt-0.5 flex items-center gap-1">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                New Page + TOC
               </div>
             </div>
           </div>
 
-          {/* 4 Marketplace Export Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* 1. Paperback Print PDF */}
             <div className="rounded-2xl bg-[#111B36] border border-white/10 hover:border-[#D4AF37]/45 p-6 flex flex-col justify-between transition">
               <div>
                 <span className="text-[10px] font-montserrat font-bold uppercase tracking-widest text-[#D4AF37]">Export 1 • Print Paperback</span>
                 <h4 className="font-serif-editorial text-2xl font-bold text-white mt-1 mb-2">Paperback Interior PDF</h4>
                 <p className="text-xs text-slate-300 leading-relaxed mb-4">
-                  Vector print-ready interior PDF formatted to <strong>{trimSpec.widthIn}" × {trimSpec.heightIn}"</strong> with dynamic mirror gutters, running headers, auto-numbered Table of Contents, and {project.genre === 'poetry' ? 'true Stanza-Keep pagination' : 'bookstore typography'}.
+                  Vector print-ready interior PDF formatted to <strong>{trimSpec.widthIn}" × {trimSpec.heightIn}"</strong> with dynamic mirror gutters, dotted Table of Contents, fresh page per chapter/title, and {project.genre === 'poetry' ? 'true Stanza-Keep pagination' : project.genre === 'coloring-activity' ? 'single-sided bleed-protection backs' : 'bookstore typography'}.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => handleExportPdf('paperback', false)}
-                  disabled={Boolean(exporting)}
-                  className="flex-1 py-3 px-4 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] font-montserrat font-bold text-xs uppercase tracking-wider cursor-pointer"
-                >
+                <button type="button" onClick={() => handleExportPdf('paperback', false)} disabled={Boolean(exporting)} className="flex-1 py-3 px-4 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] font-montserrat font-bold text-xs uppercase tracking-wider cursor-pointer">
                   {exporting === 'paperback' ? 'Compiling PDF...' : pass?.isPaid ? 'Download Full Paperback PDF' : 'Unlock Full Paperback PDF'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleExportPdf('paperback', true)}
-                  disabled={Boolean(exporting)}
-                  className="py-3 px-4 rounded-full bg-white/10 hover:bg-white/15 text-slate-200 font-montserrat font-semibold text-xs cursor-pointer"
-                >
-                  {exporting === 'sample' ? '...' : 'Free 2-Section Sample'}
+                <button type="button" onClick={() => handleExportPdf('paperback', true)} disabled={Boolean(exporting)} className="py-3 px-4 rounded-full bg-white/10 hover:bg-white/15 text-slate-200 font-montserrat font-semibold text-xs cursor-pointer">
+                  {exporting === 'sample' ? '...' : 'Free Sample'}
                 </button>
               </div>
             </div>
 
-            {/* 2. Hardcover Print PDF */}
             <div className="rounded-2xl bg-[#111B36] border border-white/10 hover:border-[#D4AF37]/45 p-6 flex flex-col justify-between transition">
               <div>
                 <span className="text-[10px] font-montserrat font-bold uppercase tracking-widest text-[#4A90E2]">Export 2 • Print Hardcover</span>
                 <h4 className="font-serif-editorial text-2xl font-bold text-white mt-1 mb-2">Hardcover Interior PDF</h4>
                 <p className="text-xs text-slate-300 leading-relaxed mb-4">
-                  Compiled with expanded hardcover safety margins & deeper inside gutter ({calculateGutterInches(metrics.estInteriorPages, 'hardcover')}") built for casewrap binding.
+                  Compiled with hardcover safety margins, deeper inside gutter ({calculateGutterInches(metrics.estInteriorPages, 'hardcover')}"), Table of Contents, and guaranteed new page per main title.
                   {!trimSpec.hardcoverSupported && (
                     <span className="block text-[#D4AF37] mt-1.5">
-                      Tip: For worldwide Hardcover distribution, switch trim to 5.5"×8.5", 6"×9", 7"×10", 8"×10", or 8.5"×11" in Tab 2.
+                      Tip: For global Hardcover, pick 5.5"×8.5", 6"×9", 7"×10", 8"×10", 8.5"×8.5", or 8.5"×11" in Tab 2.
                     </span>
                   )}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => handleExportPdf('hardcover', false)}
-                disabled={Boolean(exporting)}
-                className="w-full py-3 px-4 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] font-montserrat font-bold text-xs uppercase tracking-wider cursor-pointer"
-              >
+              <button type="button" onClick={() => handleExportPdf('hardcover', false)} disabled={Boolean(exporting)} className="w-full py-3 px-4 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] font-montserrat font-bold text-xs uppercase tracking-wider cursor-pointer">
                 {exporting === 'hardcover' ? 'Compiling Hardcover PDF...' : pass?.isPaid ? 'Download Full Hardcover PDF' : 'Unlock Hardcover PDF'}
               </button>
             </div>
 
-            {/* 3. Valid EPUB 3 eBook */}
             <div className="rounded-2xl bg-[#111B36] border border-white/10 hover:border-[#D4AF37]/45 p-6 flex flex-col justify-between transition">
               <div>
                 <span className="text-[10px] font-montserrat font-bold uppercase tracking-widest text-[#6B8E7B]">Export 3 • Reflowable eBook</span>
                 <h4 className="font-serif-editorial text-2xl font-bold text-white mt-1 mb-2">Marketplace-Ready EPUB 3 (.epub)</h4>
                 <p className="text-xs text-slate-300 leading-relaxed mb-4">
-                  Spec-compliant EPUB 3.0 + EPUB 2 NCX archive with your cover automatically embedded, clickable Table of Contents, and <strong>poetry hanging-indent + stanza-keep CSS</strong> ready for Kindle, Apple Books, Kobo & Google Play.
+                  Spec-compliant EPUB 3.0 + NCX with <strong>visible clickable Table of Contents page</strong>, guaranteed page break per chapter/title, embedded cover &amp; artwork, clickable author URLs, and Poetry Stanza-Keep CSS.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleExportEpub}
-                disabled={Boolean(exporting)}
-                className="w-full py-3 px-4 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] font-montserrat font-bold text-xs uppercase tracking-wider cursor-pointer"
-              >
+              <button type="button" onClick={handleExportEpub} disabled={Boolean(exporting)} className="w-full py-3 px-4 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] font-montserrat font-bold text-xs uppercase tracking-wider cursor-pointer">
                 {exporting === 'epub' ? 'Packaging EPUB 3...' : pass?.isPaid ? 'Download Ready .epub eBook' : 'Unlock EPUB 3 Export'}
               </button>
             </div>
 
-            {/* 4. 300 DPI Full-Wrap Cover PDF + eBook Front Cover */}
             <div className="rounded-2xl bg-[#111B36] border border-white/10 hover:border-[#D4AF37]/45 p-6 flex flex-col justify-between transition">
               <div>
                 <span className="text-[10px] font-montserrat font-bold uppercase tracking-widest text-[#D4AF37]">Export 4 • Full-Wrap Print & eBook Cover</span>
@@ -1339,28 +1450,13 @@ export default function PressStudio() {
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleExportFullWrapCover('paperback')}
-                  disabled={Boolean(exporting)}
-                  className="py-2.5 px-3 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] font-montserrat font-bold text-[11px] cursor-pointer"
-                >
+                <button type="button" onClick={() => handleExportFullWrapCover('paperback')} disabled={Boolean(exporting)} className="py-2.5 px-3 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] font-montserrat font-bold text-[11px] cursor-pointer">
                   {exporting === 'cover-paperback' ? '...' : 'Paperback Wrap'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleExportFullWrapCover('hardcover')}
-                  disabled={Boolean(exporting)}
-                  className="py-2.5 px-3 rounded-full bg-white/10 hover:bg-[#D4AF37] text-white hover:text-[#0A1128] font-montserrat font-bold text-[11px] transition cursor-pointer"
-                >
+                <button type="button" onClick={() => handleExportFullWrapCover('hardcover')} disabled={Boolean(exporting)} className="py-2.5 px-3 rounded-full bg-white/10 hover:bg-[#D4AF37] text-white hover:text-[#0A1128] font-montserrat font-bold text-[11px] transition cursor-pointer">
                   {exporting === 'cover-hardcover' ? '...' : 'Hardcover Wrap'}
                 </button>
-                <button
-                  type="button"
-                  onClick={handleExportEbookCover}
-                  disabled={Boolean(exporting)}
-                  className="py-2.5 px-3 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 font-montserrat font-semibold text-[11px] cursor-pointer"
-                >
+                <button type="button" onClick={handleExportEbookCover} disabled={Boolean(exporting)} className="py-2.5 px-3 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 font-montserrat font-semibold text-[11px] cursor-pointer">
                   {exporting === 'cover-ebook' ? '...' : 'eBook JPG'}
                 </button>
               </div>
@@ -1376,7 +1472,7 @@ export default function PressStudio() {
             <button type="button" onClick={() => setShowPasteModal(false)} className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-white cursor-pointer"><X className="w-5 h-5" /></button>
             <h3 className="font-serif-editorial text-2xl font-bold mb-2">Smart Paste Full Manuscript</h3>
             <p className="text-xs text-slate-300 mb-4 leading-relaxed">
-              Paste your entire {project.genre === 'poetry' ? 'poetry collection (separate poems with 3 blank lines or # Poem Title — every stanza line break stays 100% intact!)' : project.genre === 'cookbook' ? 'recipes (start each with # Recipe Title, Ingredients:, Instructions:)' : 'novel (start chapters with Chapter 1 / # Title)'}.
+              Separate chapters/poems/stories with <strong># Title</strong>, <strong>Chapter 1</strong>, <strong>Poem 1</strong>, or <strong>3 blank lines</strong> — each one will become its own section and start on a fresh page!
             </p>
             <textarea
               rows={10}
@@ -1395,7 +1491,7 @@ export default function PressStudio() {
         </div>
       )}
 
-      {/* DEAD-END-FREE UPGRADE & LICENSE UNLOCK MODAL */}
+      {/* UPGRADE & LICENSE UNLOCK MODAL */}
       {showUpgradeModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A1128]/85 backdrop-blur-sm" onClick={() => setShowUpgradeModal(false)}>
           <div className="relative w-full max-w-lg rounded-2xl bg-[#0F1A36] border border-[#D4AF37]/45 p-6 sm:p-8 shadow-2xl text-white text-center" onClick={(e) => e.stopPropagation()}>
@@ -1410,35 +1506,20 @@ export default function PressStudio() {
               Ready to Publish Your Book?
             </h3>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed mb-6">
-              Download a free watermarked 2-section sample anytime, or unlock a CSA Press Studio Pass for clean Paperback PDFs, Hardcover PDFs, Valid EPUB 3 eBooks & 300 DPI Full-Wrap Covers.
+              Download a free watermarked 2-section sample anytime, or unlock a CSA Press Studio Pass for clean Paperback PDFs, Hardcover PDFs, Valid EPUB 3 eBooks &amp; 300 DPI Full-Wrap Covers.
             </p>
             <div className="space-y-3">
-              <button
-                type="button"
-                onClick={() => { setShowUpgradeModal(false); handleExportPdf('paperback', true); }}
-                className="w-full py-3 px-6 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white font-montserrat font-semibold text-xs cursor-pointer"
-              >
+              <button type="button" onClick={() => { setShowUpgradeModal(false); handleExportPdf('paperback', true); }} className="w-full py-3 px-6 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white font-montserrat font-semibold text-xs cursor-pointer">
                 Download Free 2-Section Sample PDF First
               </button>
-              <a
-                href="https://csaonlineshop.gumroad.com/l/csapress-single?wanted=true"
-                className="gumroad-button w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] font-montserrat font-bold text-xs uppercase tracking-wider"
-              >
+              <a href="https://csaonlineshop.gumroad.com/l/csapress-single?wanted=true" className="gumroad-button w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] font-montserrat font-bold text-xs uppercase tracking-wider">
                 <Layers className="w-4 h-4" />
                 <span>Unlock Single Book Pass — $9</span>
               </a>
-              <a
-                href="#pricing"
-                onClick={() => setShowUpgradeModal(false)}
-                className="w-full inline-flex items-center justify-center py-2.5 px-6 rounded-full text-xs text-slate-300 hover:text-white underline"
-              >
+              <a href="#pricing" onClick={() => setShowUpgradeModal(false)} className="w-full inline-flex items-center justify-center py-2.5 px-6 rounded-full text-xs text-slate-300 hover:text-white underline">
                 Compare All 3 Author Plans ($9 / $29 yr / $59 Lifetime)
               </a>
-              <button
-                type="button"
-                onClick={() => { setShowUpgradeModal(false); window.dispatchEvent(new CustomEvent('open-press-signin')); }}
-                className="w-full inline-flex items-center justify-center gap-2 py-3 px-6 rounded-full border border-[#D4AF37]/40 text-[#D4AF37] hover:bg-[#D4AF37]/10 font-montserrat font-bold text-xs cursor-pointer"
-              >
+              <button type="button" onClick={() => { setShowUpgradeModal(false); window.dispatchEvent(new CustomEvent('open-press-signin')); }} className="w-full inline-flex items-center justify-center gap-2 py-3 px-6 rounded-full border border-[#D4AF37]/40 text-[#D4AF37] hover:bg-[#D4AF37]/10 font-montserrat font-bold text-xs cursor-pointer">
                 <KeyRound className="w-4 h-4" />
                 <span>Already Have a Pass or Author Master Key? Unlock Here</span>
               </button>
