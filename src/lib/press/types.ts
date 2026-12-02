@@ -23,13 +23,14 @@ export interface TrimSizeSpec {
 
 export const CHRISTINE_DEFAULT_AUTHOR_BIO = `Christine A. is a Christian author, poet, and creator of The Divine Blueprint Series (75 Books) on CSAONLINESHOP. Her writing weaves Scripture, tenderness, and stillness for readers and families walking through every season.
 
-Explore Christine A.’s Websites & Collections:
+Explore Christine A.’s Websites & Books:
+Shop All Books & Digital Passes: https://csaonlineshop.gumroad.com
 Poetry Collection: https://christinea.csatravellers.com
 Spiritual Books & Devotionals: https://spiritualbooks.csaonlineshop.com
 The Royal Dreamer Sanctuary: https://royaldreamer.csaonlineshop.com
 Children’s Bible Storybooks: https://bibybible.csaonlineshop.com
 Kids Storybooks & Coloring Studios: https://bibyapp.csaonlineshop.com | https://bibycoloring.csaonlineshop.com
-Main Storefront: https://csaonlineshop.com`;
+Main Website: https://csaonlineshop.com`;
 
 export const CHRISTINE_DEFAULT_ALSO_BY =
   "The Divine Blueprint Series (75 Books) • Whispers Before the Dawn (Poetry) • bibyBible & Biby Bear Children’s Collection";
