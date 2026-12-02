@@ -1,0 +1,13 @@
+name = "csapress"
+compatibility_date = "2026-11-29"
+compatibility_flags = ["nodejs_compat"]
+
+# Cloudflare D1 Database binding
+[[d1_databases]]
+binding = "DB"
+database_name = "csapress-db"
+database_id = "6bd4debc-844d-44e2-a464-48fa417d5faf"
+
+# Cloudflare Workers AI binding for AI Smart Structure & Blurb fallback
+[ai]
+binding = "AI"

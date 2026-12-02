@@ -1,0 +1,122 @@
+---
+interface Props {
+	title?: string;
+	description?: string;
+}
+
+const {
+	title = "CSA Press Studio | Poetry, Novel & Cookbook Formatter — Print PDF, Hardcover, EPUB 3 & Cover Maker",
+	description = "Format Poetry (with true Stanza-Keep pagination), Novels, Devotionals, and Cookbooks into worldwide print-ready Paperback & Hardcover PDFs, valid EPUB 3 eBooks, and 300 DPI Full-Wrap Covers."
+} = Astro.props;
+import '../styles/global.css';
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<meta name="generator" content={Astro.generator} />
+		<meta name="description" content={description} />
+		<title>{title}</title>
+		<script src="https://gumroad.com/js/gumroad.js" async></script>
+		<style is:global>
+			body {
+				-webkit-user-select: none;
+				-moz-user-select: none;
+				-ms-user-select: none;
+				user-select: none;
+				-webkit-touch-callout: none;
+			}
+			input, textarea, select, [contenteditable="true"] {
+				-webkit-user-select: text !important;
+				-moz-user-select: text !important;
+				-ms-user-select: text !important;
+				user-select: text !important;
+			}
+			img {
+				-webkit-user-drag: none;
+				user-drag: none;
+			}
+			@media print {
+				html, body {
+					display: none !important;
+					visibility: hidden !important;
+				}
+			}
+			#press-black-curtain {
+				position: fixed;
+				inset: 0;
+				z-index: 999999;
+				background: #000000;
+				color: #D4AF37;
+				display: none;
+				align-items: center;
+				justify-content: center;
+				font-family: 'Montserrat', sans-serif;
+				font-weight: 700;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				text-align: center;
+				padding: 2rem;
+			}
+		</style>
+	</head>
+	<body class="min-h-screen bg-[#0A1128] text-[#F8F9FA] antialiased selection:bg-[#D4AF37]/30 selection:text-white">
+		<div id="press-black-curtain">Protected Studio Content • © CSA Press Studio • CSAONLINESHOP</div>
+		<slot />
+		<script is:inline>
+			(function () {
+				const curtain = document.getElementById('press-black-curtain');
+				let curtainTimer = null;
+				function flashBlackCurtain(ms) {
+					if (!curtain) return;
+					curtain.style.display = 'flex';
+					clearTimeout(curtainTimer);
+					curtainTimer = setTimeout(() => { curtain.style.display = 'none'; }, ms || 1800);
+				}
+				function isEditable(el) {
+					if (!el) return false;
+					const tag = (el.tagName || '').toUpperCase();
+					return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+				}
+				document.addEventListener('contextmenu', function (e) {
+					if (!isEditable(e.target)) e.preventDefault();
+				});
+				document.addEventListener('dragstart', function (e) {
+					if (e.target && e.target.tagName === 'IMG') e.preventDefault();
+				});
+				document.addEventListener('copy', function (e) {
+					if (!isEditable(e.target) && document.getSelection()?.toString()) {
+						e.preventDefault();
+					}
+				});
+				document.addEventListener('keydown', function (e) {
+					const k = (e.key || '').toLowerCase();
+					const ctrl = e.ctrlKey || e.metaKey;
+					if (e.key === 'PrintScreen' || (e.metaKey && e.shiftKey && ['3','4','5','s'].includes(k)) || (e.ctrlKey && e.shiftKey && k === 's')) {
+						flashBlackCurtain(2200);
+						try { navigator.clipboard.writeText(''); } catch {}
+						e.preventDefault();
+						return;
+					}
+					if (isEditable(e.target)) return;
+					if (ctrl && ['c','u','s','p','a'].includes(k)) {
+						if (k === 'p') flashBlackCurtain(1800);
+						e.preventDefault();
+					}
+					if (e.key === 'F12' || (ctrl && e.shiftKey && ['i','j','c'].includes(k))) {
+						e.preventDefault();
+					}
+				});
+				document.addEventListener('keyup', function (e) {
+					if (e.key === 'PrintScreen') {
+						flashBlackCurtain(2200);
+						try { navigator.clipboard.writeText(''); } catch {}
+					}
+				});
+			})();
+		</script>
+	</body>
+</html>

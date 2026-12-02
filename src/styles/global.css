@@ -1,0 +1,41 @@
+@import url('https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@300;400;500;600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Montserrat:wght@500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600&display=swap');
+@import "tailwindcss";
+
+:root {
+  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-book-garamond: 'EB Garamond', Georgia, serif;
+  --font-book-lora: 'Lora', Georgia, serif;
+  --font-book-crimson: 'Crimson Pro', Georgia, serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-display: 'Montserrat', system-ui, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: #0A1128;
+  color: #F8F9FA;
+}
+
+.font-serif-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-montserrat {
+  font-family: var(--font-display);
+}
+
+.font-book-garamond {
+  font-family: var(--font-book-garamond);
+}
+
+.font-book-lora {
+  font-family: var(--font-book-lora);
+}
+
+.font-book-crimson {
+  font-family: var(--font-book-crimson);
+}

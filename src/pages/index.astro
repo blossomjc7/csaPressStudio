@@ -1,0 +1,276 @@
+---
+import Layout from '../layouts/Layout.astro';
+import PressStudio from '../components/PressStudio';
+import MembershipModal from '../components/MembershipModal';
+import LegalFooterModals from '../components/LegalFooterModals';
+
+const PRICING_TIERS = [
+  {
+    name: "Single Book Pass",
+    badge: "ONE-TIME BOOK EXPORT",
+    price: "$9",
+    period: "one-time",
+    desc: "Everything you need to take one finished manuscript from draft to global print & eBook shelves.",
+    features: [
+      "Unwatermarked Paperback Print PDF (exact mirror gutter)",
+      "Hardcover Casewrap Interior PDF",
+      "Valid EPUB 3 eBook with embedded cover",
+      "300 DPI Full-Wrap Cover PDF + eBook Cover JPG",
+      "True Poetry Stanza-Keep pagination"
+    ],
+    cta: "Get Single Book Pass",
+    href: "https://csaonlineshop.gumroad.com/l/csapress-single?wanted=true",
+    featured: false
+  },
+  {
+    name: "Author Yearly Studio",
+    badge: "MOST POPULAR",
+    price: "$29",
+    period: "/ year",
+    desc: "Built for prolific poets, novelists, and cookbook authors publishing multiple titles each year.",
+    features: [
+      "UNLIMITED books across Poetry, Novels & Cookbooks",
+      "All 7 worldwide trim sizes (5×8 to 8.5×11)",
+      "Unlimited Paperback, Hardcover, EPUB 3 & Cover PDFs",
+      "Microsoft Word .docx import & Cloud Project Sync",
+      "AI Back-Cover Blurb publishing assistant"
+    ],
+    cta: "Join Author Yearly",
+    href: "https://csaonlineshop.gumroad.com/l/csapress-yearly?wanted=true",
+    featured: true
+  },
+  {
+    name: "Founders Lifetime Pro",
+    badge: "PAY ONCE • OWN FOREVER",
+    price: "$59",
+    period: "one-time forever",
+    desc: "Pay once and keep your complete desktop-grade publishing press unlocked for life with zero recurring fees.",
+    features: [
+      "UNLIMITED lifetime books & exports forever",
+      "Paperback + Hardcover + EPUB 3 + 300 DPI Covers",
+      "Every future trim size & typography update included",
+      "Cloud Project Sync across devices",
+      "100% author ownership — zero royalties ever taken"
+    ],
+    cta: "Claim Lifetime Pro",
+    href: "https://csaonlineshop.gumroad.com/l/csapress-lifetime?wanted=true",
+    featured: false
+  }
+];
+---
+
+<Layout>
+  <!-- Pure White Sticky Header matching spiritualbooks.csaonlineshop.com & royaldreamer.csaonlineshop.com -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-4">
+      <a href="#top" class="flex items-center gap-3 group shrink-0">
+        <span class="font-serif-editorial text-2xl sm:text-[26px] font-bold tracking-tight text-[#0A1128]">
+          CSA<span class="text-[#D4AF37]">.</span>
+        </span>
+        <span class="hidden sm:inline-block h-6 w-px bg-slate-300"></span>
+        <span class="hidden sm:inline-block font-montserrat text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500 group-hover:text-[#0A1128] transition">
+          CSA PRESS STUDIO • BOOK FORMATTER
+        </span>
+      </a>
+
+      <nav class="hidden lg:flex items-center gap-7 text-[13px] font-medium text-[#0A1128]">
+        <a href="#press-studio" class="hover:text-[#B38F1D] transition">Formatting Studio</a>
+        <a href="#trims" class="hover:text-[#B38F1D] transition">Worldwide Trim Guide</a>
+        <a href="#pricing" class="hover:text-[#B38F1D] transition">Author Passes</a>
+        <a href="https://spiritualbooks.csaonlineshop.com/" target="_blank" rel="noopener noreferrer" class="hover:text-[#B38F1D] transition">
+          75 Spiritual Books ↗
+        </a>
+      </nav>
+
+      <div class="flex items-center gap-2.5 sm:gap-3">
+        <MembershipModal client:load />
+        <a
+          href="#press-studio"
+          class="hidden sm:inline-flex items-center justify-center px-5 py-2.5 rounded-full bg-[#0A1128] hover:bg-[#162347] text-white font-montserrat font-bold text-xs tracking-wide transition shadow-sm"
+        >
+          Open Studio
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- HERO SECTION -->
+    <section class="relative overflow-hidden bg-[#0A1128] pt-14 sm:pt-20 pb-14 px-4 sm:px-6">
+      <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(212,175,55,0.12)_0%,_rgba(10,17,40,0)_60%)]"></div>
+
+      <div class="relative max-w-4xl mx-auto text-center">
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#162347]/80 border border-[#D4AF37]/35 text-[#D4AF37] font-montserrat text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] mb-6">
+          CSA PRESS STUDIO • PAPERBACK • HARDCOVER • EPUB 3 • FULL-WRAP COVERS
+        </div>
+
+        <h1 class="font-serif-editorial text-4xl sm:text-6xl font-bold leading-[1.12] tracking-tight text-white mb-5">
+          Format Poetry, Novels & Cookbooks.<br />
+          <span class="text-[#D4AF37]">Publish Worldwide.</span>
+        </h1>
+
+        <p class="font-serif-editorial italic text-lg sm:text-2xl text-slate-200 max-w-2xl mx-auto leading-relaxed mb-5">
+          Finally — a desktop-grade book formatting studio that keeps every poetry stanza whole, builds exact mirror gutters, and compiles print-ready PDFs, EPUB 3 eBooks & 300 DPI Covers in seconds.
+        </p>
+
+        <p class="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto leading-relaxed mb-8">
+          Write directly in the studio or import a Microsoft Word <code>.docx</code> manuscript. Export marketplace-ready Paperback, Hardcover, and eBook files built to worldwide publishing standards — with 100% author ownership and zero royalties taken.
+        </p>
+
+        <div class="flex flex-wrap items-center justify-center gap-4">
+          <a href="#press-studio" class="px-8 py-3.5 rounded-full bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128] font-montserrat font-bold text-xs sm:text-sm transition shadow-lg shadow-[#D4AF37]/20">
+            Start Formatting Free
+          </a>
+          <a href="#trims" class="px-8 py-3.5 rounded-full bg-transparent hover:bg-white/5 border border-white/40 hover:border-[#D4AF37] text-white font-montserrat font-bold text-xs sm:text-sm transition">
+            View Worldwide Trim Sizes
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIVE INTERACTIVE BOOK FORMATTING STUDIO -->
+    <section class="bg-[#0A1128] pb-20 px-4 sm:px-6">
+      <PressStudio client:load />
+    </section>
+
+    <!-- WORLDWIDE TRIM SIZES & POETRY STANZA-KEEP GUIDE (Ivory Editorial Section) -->
+    <section id="trims" class="bg-[#FAF9F6] text-[#0A1128] py-20 px-4 sm:px-6 border-y border-[#D4AF37]/25">
+      <div class="max-w-5xl mx-auto">
+        <div class="text-center max-w-2xl mx-auto mb-12">
+          <p class="font-montserrat text-[11px] font-bold uppercase tracking-[0.2em] text-[#B38F1D] mb-2">
+            GLOBAL DISTRIBUTION STANDARDS
+          </p>
+          <h2 class="font-serif-editorial text-3xl sm:text-4xl font-bold text-[#0A1128] mb-3">
+            Built for Worldwide Print & eBook Acceptance
+          </h2>
+          <p class="text-sm text-slate-700 leading-relaxed">
+            Every interior trim, gutter calculation, bleed edge, spine formula, and EPUB 3 manifest follows international print-on-demand and online bookstore guidelines.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div class="rounded-2xl bg-white border border-[#D4AF37]/30 p-6 shadow-xs">
+            <div class="font-montserrat text-[10px] font-bold uppercase tracking-widest text-[#B38F1D] mb-2">Poetry Collections</div>
+            <h3 class="font-serif-editorial text-xl font-bold text-[#0A1128] mb-2">5"×8", 5.5"×8.5" & 6"×9"</h3>
+            <p class="text-xs sm:text-sm text-slate-700 leading-relaxed">
+              Our Stanza-Keep engine measures each stanza before placing it—moving complete stanzas to the next page instead of breaking them mid-verse. Supports Optical Centering and EPUB hanging indents.
+            </p>
+          </div>
+          <div class="rounded-2xl bg-white border border-[#D4AF37]/30 p-6 shadow-xs">
+            <div class="font-montserrat text-[10px] font-bold uppercase tracking-widest text-[#4A90E2] mb-2">Novels & Devotionals</div>
+            <h3 class="font-serif-editorial text-xl font-bold text-[#0A1128] mb-2">5"×8", 5.5"×8.5" & 6"×9"</h3>
+            <p class="text-xs sm:text-sm text-slate-700 leading-relaxed">
+              Drop caps, flush-left opening paragraphs, classic first-line indents, centered scene-break ornaments, suppressed headers on chapter openings, and automatic recto starts.
+            </p>
+          </div>
+          <div class="rounded-2xl bg-white border border-[#D4AF37]/30 p-6 shadow-xs">
+            <div class="font-montserrat text-[10px] font-bold uppercase tracking-widest text-[#6B8E7B] mb-2">Cookbooks & Recipes</div>
+            <h3 class="font-serif-editorial text-xl font-bold text-[#0A1128] mb-2">7"×10", 8"×10" & 8.5"×11"</h3>
+            <p class="text-xs sm:text-sm text-slate-700 leading-relaxed">
+              Clean two-column Ingredients + Method spreads, Prep/Cook/Servings bars, dish photo uploads, and Chef’s Note callout cards — sized to globally accepted US Letter & 8"×10" print trims.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PRICING SECTION (3 Author SaaS Gumroad Tiers) -->
+    <section id="pricing" class="bg-[#0D1631] py-20 sm:py-24 px-4 sm:px-6">
+      <div class="max-w-5xl mx-auto">
+        <div class="text-center max-w-2xl mx-auto mb-14">
+          <p class="font-montserrat text-[11px] font-bold uppercase tracking-[0.2em] text-[#D4AF37] mb-3">
+            ZERO ROYALTIES • 100% AUTHOR OWNERSHIP
+          </p>
+          <h2 class="font-serif-editorial text-3xl sm:text-4xl font-bold text-white mb-4">
+            Simple Publishing Passes for Indie Authors
+          </h2>
+          <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
+            Format your manuscript and download free 2-section sample proofs anytime. Unlock full unwatermarked Paperback PDF, Hardcover PDF, EPUB 3 & 300 DPI Cover exports with one simple pass.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {PRICING_TIERS.map((tier) => (
+            <div
+              class={`rounded-2xl p-7 flex flex-col justify-between transition ${
+                tier.featured
+                  ? 'bg-[#162347] border-2 border-[#D4AF37] shadow-2xl shadow-[#D4AF37]/10'
+                  : 'bg-[#111B36] border border-white/10 hover:border-[#D4AF37]/40'
+              }`}
+            >
+              <div>
+                <div class="text-[10px] font-montserrat font-bold uppercase tracking-widest text-[#D4AF37] mb-2">
+                  {tier.badge}
+                </div>
+                <h3 class="font-serif-editorial text-2xl font-bold text-white mb-2">{tier.name}</h3>
+                <div class="flex items-baseline gap-1.5 mb-3">
+                  <span class="font-serif-editorial text-4xl font-bold text-white">{tier.price}</span>
+                  <span class="text-xs text-slate-400">{tier.period}</span>
+                </div>
+                <p class="text-xs text-slate-300 leading-relaxed mb-5">{tier.desc}</p>
+                <ul class="space-y-2.5 text-xs text-slate-200 mb-7">
+                  {tier.features.map((f) => (
+                    <li class="flex items-start gap-2">
+                      <span class="text-[#D4AF37] font-bold">✓</span>
+                      <span>{f}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <a
+                href={tier.href}
+                class={`gumroad-button w-full inline-flex items-center justify-center py-3 px-4 rounded-full font-montserrat font-bold text-xs uppercase tracking-wider transition ${
+                  tier.featured
+                    ? 'bg-[#D4AF37] hover:bg-[#B38F1D] text-[#0A1128]'
+                    : 'bg-white/10 hover:bg-[#D4AF37] text-white hover:text-[#0A1128] border border-white/15'
+                }`}
+              >
+                {tier.cta}
+              </a>
+            </div>
+          ))}
+        </div>
+
+        <div class="mt-8 text-center">
+          <button
+            type="button"
+            onclick="window.dispatchEvent(new CustomEvent('open-press-signin'))"
+            class="text-xs font-montserrat font-semibold text-[#D4AF37] hover:underline cursor-pointer"
+          >
+            Already have a Publishing Pass or Author Master Key? Click here to unlock →
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ECOSYSTEM FOOTER -->
+  <footer class="bg-[#0A1128] border-t border-[#D4AF37]/25 py-12 px-4 sm:px-6 text-center">
+    <div class="max-w-5xl mx-auto space-y-5">
+      <div class="font-serif-editorial text-2xl font-bold text-white">
+        CSA<span class="text-[#D4AF37]">.</span> <span class="text-base font-normal text-slate-300 ml-2">CSA Press Studio</span>
+      </div>
+      <p class="text-xs text-slate-400 max-w-xl mx-auto leading-relaxed">
+        Built by Christine A. for indie authors, poets, novelists, and cookbook creators across CSAONLINESHOP.
+      </p>
+
+      <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-medium text-slate-300">
+        <a href="https://spiritualbooks.csaonlineshop.com/" target="_blank" rel="noopener noreferrer" class="hover:text-[#D4AF37] transition">Divine Blueprint Books (75)</a>
+        <span class="text-slate-600">•</span>
+        <a href="https://royaldreamer.csaonlineshop.com/" target="_blank" rel="noopener noreferrer" class="hover:text-[#D4AF37] transition">The Royal Dreamer</a>
+        <span class="text-slate-600">•</span>
+        <a href="https://bibybible.csaonlineshop.com/" target="_blank" rel="noopener noreferrer" class="hover:text-[#D4AF37] transition">bibyBible Kids</a>
+        <span class="text-slate-600">•</span>
+        <a href="https://bibyapp.csaonlineshop.com/" target="_blank" rel="noopener noreferrer" class="hover:text-[#D4AF37] transition">bibyApp</a>
+        <span class="text-slate-600">•</span>
+        <a href="https://bibycoloring.csaonlineshop.com/" target="_blank" rel="noopener noreferrer" class="hover:text-[#D4AF37] transition">bibyColoring</a>
+      </div>
+
+      <LegalFooterModals client:load />
+
+      <p class="text-[11px] text-slate-500 pt-2">
+        © {new Date().getFullYear()} CSA Press Studio • Christine A. • CSAONLINESHOP. All rights reserved.
+      </p>
+    </div>
+  </footer>
+</Layout>
